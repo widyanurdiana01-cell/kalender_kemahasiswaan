@@ -9,6 +9,7 @@ import 'gaya_iphone.dart';
 import 'ikon_helpdesk.dart';
 import 'layanan_bantuan.dart';
 import 'layanan_helpdesk.dart';
+import 'model_agenda.dart';
 import 'model_bantuan.dart';
 import 'model_ormawa.dart';
 import 'pengaturan_warna.dart';
@@ -21,7 +22,9 @@ Future<void> tampilkanHelpdesk(
   required bool modeAdmin,
   required List<Ormawa> daftarOrmawa,
   required LayananBantuan layananBantuan,
+  List<AgendaAcara> daftarAgenda = const [],
   LayananHelpdesk? layananHelpdesk,
+  void Function(String aksi)? onAksiCepat,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -34,10 +37,81 @@ Future<void> tampilkanHelpdesk(
       modeAdmin: modeAdmin,
       daftarOrmawa: daftarOrmawa,
       layananBantuan: layananBantuan,
+      daftarAgenda: daftarAgenda,
       layananHelpdesk: layananHelpdesk ?? LayananHelpdesk(),
+      onAksiCepat: onAksiCepat,
     ),
   );
 }
+
+/// Satu langkah narasi pemandu Help Desk.
+class _LangkahNarator {
+  const _LangkahNarator({
+    required this.judul,
+    required this.narasi,
+    required this.ikon,
+    required this.aksiLabel,
+    required this.aksi,
+    required this.pertanyaan,
+  });
+
+  final String judul;
+  final String narasi;
+  final IconData ikon;
+  final String aksiLabel;
+
+  /// Kode aksi yang diteruskan ke halaman utama.
+  final String aksi;
+  final String pertanyaan;
+}
+
+const List<_LangkahNarator> _langkahNarator = [
+  _LangkahNarator(
+    judul: 'Kenali kalender',
+    narasi:
+        'Halo! Saya narator OrmaKta. Kalender di beranda menandai setiap '
+        'kegiatan ormawa. Garis berwarna di bawah tanggal menunjukkan '
+        'ormawa yang punya agenda hari itu, sedangkan angka kecil di '
+        'bawahnya adalah tanggal Hijriah.',
+    ikon: Icons.calendar_month_rounded,
+    aksiLabel: 'Buka kalender tahunan',
+    aksi: 'kalender_tahunan',
+    pertanyaan: 'Bagaimana cara membaca kalender kegiatan di aplikasi?',
+  ),
+  _LangkahNarator(
+    judul: 'Semua agenda',
+    narasi:
+        'Ketuk menu Agenda di bawah untuk melihat seluruh kegiatan '
+        'terurut. Kegiatan yang berlangsung beberapa hari muncul di '
+        'setiap tanggal dengan lencana jumlah hari.',
+    ikon: Icons.event_note_rounded,
+    aksiLabel: 'Lihat semua agenda',
+    aksi: 'panel_agenda',
+    pertanyaan: 'Di mana saya bisa melihat semua agenda kegiatan?',
+  ),
+  _LangkahNarator(
+    judul: 'Pengingat H-1',
+    narasi:
+        'Saat aplikasi dibuka, pengingat muncul bila ada kegiatan besok. '
+        'Panel Notifikasi menampilkan kegiatan dalam 14 hari ke depan, '
+        'termasuk yang sedang berlangsung.',
+    ikon: Icons.notifications_active_rounded,
+    aksiLabel: 'Buka notifikasi',
+    aksi: 'panel_notifikasi',
+    pertanyaan: 'Bagaimana pengingat H-1 dan panel notifikasi bekerja?',
+  ),
+  _LangkahNarator(
+    judul: 'Tambah kegiatan',
+    narasi:
+        'Admin dapat menekan tombol + untuk menambah kegiatan. Isi tanggal '
+        'mulai dan tanggal selesai agar kegiatan lebih dari satu hari '
+        'tampil di seluruh rentang tanggal.',
+    ikon: Icons.add_circle_rounded,
+    aksiLabel: 'Tambah agenda',
+    aksi: 'tambah_agenda',
+    pertanyaan: 'Bagaimana cara menambah agenda kegiatan yang beberapa hari?',
+  ),
+];
 
 enum _JenisPesan { pengguna, asisten, galat }
 
@@ -61,14 +135,18 @@ class _RuangHelpdesk extends StatefulWidget {
     required this.modeAdmin,
     required this.daftarOrmawa,
     required this.layananBantuan,
+    required this.daftarAgenda,
     required this.layananHelpdesk,
+    this.onAksiCepat,
   });
 
   final PengaturanWarna tema;
   final bool modeAdmin;
   final List<Ormawa> daftarOrmawa;
   final LayananBantuan layananBantuan;
+  final List<AgendaAcara> daftarAgenda;
   final LayananHelpdesk layananHelpdesk;
+  final void Function(String aksi)? onAksiCepat;
 
   @override
   State<_RuangHelpdesk> createState() => _RuangHelpdeskState();
@@ -85,6 +163,7 @@ class _RuangHelpdeskState extends State<_RuangHelpdesk> {
   bool _memuatSumber = true;
   bool _sedangMengetik = false;
   String? _galatSumber;
+  int _langkahNaratorAktif = 0;
 
   static const _saran = [
     'Apa itu BEM?',
@@ -197,6 +276,7 @@ class _RuangHelpdeskState extends State<_RuangHelpdesk> {
           riwayat: riwayat,
           sumber: _sumber,
           daftarOrmawa: widget.daftarOrmawa,
+          daftarAgenda: widget.daftarAgenda,
         )
         .listen(
           (potongan) {
@@ -265,9 +345,68 @@ class _RuangHelpdeskState extends State<_RuangHelpdesk> {
     setState(() {
       _pesan.clear();
       _sedangMengetik = false;
+      _langkahNaratorAktif = 0;
     });
     _tulis.clear();
     HapticFeedback.selectionClick();
+  }
+
+  void _ubahLangkahNarator(int delta) {
+    final tujuan = (_langkahNaratorAktif + delta).clamp(
+      0,
+      _langkahNarator.length - 1,
+    );
+    if (tujuan == _langkahNaratorAktif) return;
+    HapticFeedback.selectionClick();
+    setState(() => _langkahNaratorAktif = tujuan);
+  }
+
+  /// Menutup Help Desk lalu menjalankan aksi pemandu di halaman utama.
+  void _jalankanAksiNarator(_LangkahNarator langkah) {
+    final aksi = widget.onAksiCepat;
+    HapticFeedback.selectionClick();
+    if (aksi == null) {
+      _kirim(langkah.pertanyaan);
+      return;
+    }
+    Navigator.pop(context);
+    Future<void>.delayed(const Duration(milliseconds: 280), () {
+      aksi(langkah.aksi);
+    });
+  }
+
+  /// Saran lanjutan yang menyesuaikan isi jawaban terakhir.
+  List<String> get _saranLanjutan {
+    if (_pesan.isEmpty || _sedangMengetik) return const [];
+    var konteks = '';
+    for (final pesan in _pesan.reversed) {
+      if (pesan.jenis == _JenisPesan.asisten && pesan.teks.trim().isNotEmpty) {
+        konteks = pesan.teks.toLowerCase();
+        break;
+      }
+    }
+    if (konteks.contains('agenda') || konteks.contains('kegiatan')) {
+      return const [
+        'Agenda terdekat kapan?',
+        'Cara menambah agenda beberapa hari?',
+      ];
+    }
+    if (konteks.contains('ukm') || konteks.contains('ukk')) {
+      return const ['UKM apa saja di kampus?', 'Cara bergabung dengan UKM?'];
+    }
+    if (konteks.contains('bem') ||
+        konteks.contains('senat') ||
+        konteks.contains('hmps')) {
+      return const [
+        'Apa tugas masing-masing ormawa?',
+        'Apa itu Senat Mahasiswa?',
+      ];
+    }
+    return const [
+      'Jelaskan lebih singkat',
+      'Apa agenda terdekat?',
+      'Cara bergabung dengan UKM?',
+    ];
   }
 
   Future<void> _kelolaSumber() async {
@@ -387,16 +526,61 @@ class _RuangHelpdeskState extends State<_RuangHelpdesk> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Text(
-                            'Help Desk OrmaKta',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: Color(0xFFF7F2E6),
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.4,
-                            ),
+                          Row(
+                            children: [
+                              const Flexible(
+                                child: Text(
+                                  'Help Desk OrmaKta',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: Color(0xFFF7F2E6),
+                                    fontSize: 15.5,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -0.4,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 7),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2.5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF6EE7A8)
+                                      .withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(
+                                    color: const Color(0xFF6EE7A8)
+                                        .withValues(alpha: 0.4),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Container(
+                                      width: 4.5,
+                                      height: 4.5,
+                                      decoration: const BoxDecoration(
+                                        color: Color(0xFF6EE7A8),
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    const Text(
+                                      'LIVE',
+                                      style: TextStyle(
+                                        color: Color(0xFF9BF0C6),
+                                        fontSize: 7,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: 0.6,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
                           const SizedBox(height: 3),
                           Row(
@@ -541,8 +725,27 @@ class _RuangHelpdeskState extends State<_RuangHelpdesk> {
             controller: _gulir,
             padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
             children: [
+              if (_pesan.isEmpty)
+                _NaratorCard(
+                  tema: tema,
+                  langkah: _langkahNarator[_langkahNaratorAktif],
+                  indeks: _langkahNaratorAktif,
+                  total: _langkahNarator.length,
+                  onSebelumnya: _langkahNaratorAktif == 0
+                      ? null
+                      : () => _ubahLangkahNarator(-1),
+                  onLanjut: _langkahNaratorAktif == _langkahNarator.length - 1
+                      ? null
+                      : () => _ubahLangkahNarator(1),
+                  onCoba: () => _jalankanAksiNarator(
+                    _langkahNarator[_langkahNaratorAktif],
+                  ),
+                  onTanya: () =>
+                      _kirim(_langkahNarator[_langkahNaratorAktif].pertanyaan),
+                ),
               _kartuSambutan(tema),
               for (final pesan in _pesan) _gelembung(tema, pesan),
+              if (_saranLanjutan.isNotEmpty) _chipSaranLanjutan(tema),
             ],
           ),
         ],
@@ -697,6 +900,125 @@ class _RuangHelpdeskState extends State<_RuangHelpdesk> {
     );
   }
 
+  /// Balasan cepat kontekstual setelah jawaban asisten selesai.
+  Widget _chipSaranLanjutan(PengaturanWarna tema) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'LANJUTKAN',
+            style: TextStyle(
+              color: tema.teksSamar,
+              fontSize: 7.5,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.8,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 7,
+            runSpacing: 7,
+            children: [
+              for (final saran in _saranLanjutan)
+                TekanSkala(
+                  onTap: () => _kirim(saran),
+                  skala: 0.96,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 7,
+                    ),
+                    decoration: BoxDecoration(
+                      color: tema.kartu.withValues(alpha: 0.9),
+                      borderRadius: BorderRadius.circular(11),
+                      border: Border.all(
+                        color: tema.aksen.withValues(alpha: 0.18),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.bolt_rounded,
+                          size: 11,
+                          color: tema.aksenTeks,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          saran,
+                          style: TextStyle(
+                            color: tema.teks,
+                            fontSize: 9,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _tombolSalin(PengaturanWarna tema, String teks) {
+    return Tooltip(
+      message: 'Salin jawaban',
+      child: InkWell(
+        onTap: () {
+          Clipboard.setData(ClipboardData(text: teks));
+          HapticFeedback.selectionClick();
+          ScaffoldMessenger.maybeOf(context)
+            ?..hideCurrentSnackBar()
+            ..showSnackBar(
+              SnackBar(
+                content: Text(
+                  'Jawaban disalin.',
+                  style: TextStyle(color: tema.teks, fontSize: 11),
+                ),
+                backgroundColor: tema.kartu,
+                behavior: SnackBarBehavior.floating,
+                duration: const Duration(milliseconds: 1200),
+                margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: BorderSide(color: tema.garis),
+                ),
+              ),
+            );
+        },
+        borderRadius: BorderRadius.circular(7),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+          decoration: BoxDecoration(
+            color: tema.isian.withValues(alpha: 0.7),
+            borderRadius: BorderRadius.circular(7),
+            border: Border.all(color: tema.garisLembut),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.content_copy_rounded, size: 9, color: tema.teksRedup),
+              const SizedBox(width: 4),
+              Text(
+                'Salin',
+                style: TextStyle(
+                  color: tema.teksRedup,
+                  fontSize: 8,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _gelembung(PengaturanWarna tema, _Pesan pesan) {
     final dariPengguna = pesan.jenis == _JenisPesan.pengguna;
     final galat = pesan.jenis == _JenisPesan.galat;
@@ -802,40 +1124,49 @@ class _RuangHelpdeskState extends State<_RuangHelpdesk> {
                           ),
                         ),
                 ),
-                if (!pesan.mengetik && pesan.sumber.isNotEmpty) ...[
+                if (!pesan.mengetik && pesan.teks.trim().isNotEmpty) ...[
                   const SizedBox(height: 5),
-                  Tooltip(
-                    message: pesan.sumber.join('\n'),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: tema.isian,
-                        borderRadius: BorderRadius.circular(7),
-                        border: Border.all(color: tema.garisLembut),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.menu_book_rounded,
-                            size: 10,
-                            color: tema.teksRedup,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            '${pesan.sumber.length} sumber resmi',
-                            style: TextStyle(
-                              color: tema.teksRedup,
-                              fontSize: 8,
-                              fontWeight: FontWeight.w600,
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (pesan.sumber.isNotEmpty) ...[
+                        Tooltip(
+                          message: pesan.sumber.join('\n'),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: tema.isian,
+                              borderRadius: BorderRadius.circular(7),
+                              border: Border.all(color: tema.garisLembut),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.menu_book_rounded,
+                                  size: 10,
+                                  color: tema.teksRedup,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  '${pesan.sumber.length} sumber resmi',
+                                  style: TextStyle(
+                                    color: tema.teksRedup,
+                                    fontSize: 8,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                        ],
-                      ),
-                    ),
+                        ),
+                        const SizedBox(width: 6),
+                      ],
+                      _tombolSalin(tema, pesan.teks),
+                    ],
                   ),
                 ],
               ],
@@ -996,6 +1327,329 @@ class _RuangHelpdeskState extends State<_RuangHelpdesk> {
           ),
         );
       },
+    );
+  }
+}
+
+/// Kartu pemandu dengan narasi yang diketik langsung dan aksi ke fitur.
+class _NaratorCard extends StatefulWidget {
+  const _NaratorCard({
+    required this.tema,
+    required this.langkah,
+    required this.indeks,
+    required this.total,
+    required this.onSebelumnya,
+    required this.onLanjut,
+    required this.onCoba,
+    required this.onTanya,
+  });
+
+  final PengaturanWarna tema;
+  final _LangkahNarator langkah;
+  final int indeks;
+  final int total;
+  final VoidCallback? onSebelumnya;
+  final VoidCallback? onLanjut;
+  final VoidCallback onCoba;
+  final VoidCallback onTanya;
+
+  @override
+  State<_NaratorCard> createState() => _NaratorCardState();
+}
+
+class _NaratorCardState extends State<_NaratorCard>
+    with TickerProviderStateMixin {
+  late final AnimationController _teks;
+  late final AnimationController _bicara;
+
+  @override
+  void initState() {
+    super.initState();
+    _teks = AnimationController(vsync: this, duration: _durasi())
+      ..addStatusListener((_) {
+        if (mounted) setState(() {});
+      })
+      ..forward();
+    _bicara = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 780),
+    )..repeat(reverse: true);
+  }
+
+  @override
+  void didUpdateWidget(covariant _NaratorCard lama) {
+    super.didUpdateWidget(lama);
+    if (lama.langkah != widget.langkah) {
+      _teks
+        ..duration = _durasi()
+        ..forward(from: 0);
+    }
+  }
+
+  Duration _durasi() => Duration(
+    milliseconds: (widget.langkah.narasi.length * 22).clamp(1400, 5200),
+  );
+
+  @override
+  void dispose() {
+    _teks.dispose();
+    _bicara.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = widget.tema;
+    final langkah = widget.langkah;
+    final warna = tema.aksen;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.fromLTRB(13, 12, 13, 11),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color.alphaBlend(
+              warna.withValues(alpha: tema.gelap ? 0.16 : 0.09),
+              tema.kartu,
+            ),
+            tema.kartu.withValues(alpha: 0.96),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: warna.withValues(alpha: 0.3)),
+        boxShadow: [
+          BoxShadow(
+            color: tema.bayanganLembut,
+            blurRadius: 16,
+            offset: const Offset(0, 7),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              _AvatarNarator(tema: tema, bicara: _bicara),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 5,
+                          height: 5,
+                          decoration: BoxDecoration(
+                            color: warna,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          'NARATOR LIVE',
+                          style: TextStyle(
+                            color: tema.aksenTeks,
+                            fontSize: 7.5,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.9,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      langkah.judul,
+                      style: TextStyle(
+                        color: tema.teks,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.2,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Text(
+                '${widget.indeks + 1}/${widget.total}',
+                style: TextStyle(
+                  color: tema.teksRedup,
+                  fontSize: 8.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          AnimatedBuilder(
+            animation: _teks,
+            builder: (context, _) {
+              final panjang = langkah.narasi.length;
+              final tampil = (panjang * _teks.value).round().clamp(0, panjang);
+              final sedangMengetik = _teks.isAnimating;
+              return Semantics(
+                liveRegion: true,
+                child: Text(
+                  langkah.narasi.substring(0, tampil) +
+                      (sedangMengetik ? '▍' : ''),
+                  style: TextStyle(
+                    color: tema.teksLembut,
+                    fontSize: 10,
+                    height: 1.5,
+                  ),
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              for (var i = 0; i < widget.total; i++) ...[
+                if (i > 0) const SizedBox(width: 4),
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  width: i == widget.indeks ? 18 : 6,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: i <= widget.indeks ? warna : tema.garis,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 11),
+          Row(
+            children: [
+              _tombolPanah(
+                tema,
+                ikon: Icons.chevron_left_rounded,
+                aktif: widget.onSebelumnya != null,
+                onTap: widget.onSebelumnya,
+              ),
+              const SizedBox(width: 7),
+              Expanded(
+                child: SizedBox(
+                  height: 36,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: warna,
+                      foregroundColor: tema.diAksen,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(11),
+                      ),
+                    ),
+                    onPressed: widget.onCoba,
+                    icon: Icon(langkah.ikon, size: 15),
+                    label: Text(
+                      langkah.aksiLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 7),
+              _tombolPanah(
+                tema,
+                ikon: Icons.chevron_right_rounded,
+                aktif: widget.onLanjut != null,
+                onTap: widget.onLanjut,
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              style: TextButton.styleFrom(
+                foregroundColor: tema.aksenTeks,
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+              ),
+              onPressed: widget.onTanya,
+              icon: const Icon(Icons.chat_bubble_outline_rounded, size: 13),
+              label: const Text(
+                'Tanya AI tentang ini',
+                style: TextStyle(fontSize: 9, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _tombolPanah(
+    PengaturanWarna tema, {
+    required IconData ikon,
+    required bool aktif,
+    required VoidCallback? onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        width: 34,
+        height: 36,
+        decoration: BoxDecoration(
+          color: aktif ? tema.isian : tema.isian.withValues(alpha: 0.4),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: tema.garis),
+        ),
+        child: Icon(ikon, size: 18, color: aktif ? tema.teks : tema.teksSamar),
+      ),
+    );
+  }
+}
+
+/// Avatar narator dengan cincin berdenyut dan indikator bicara.
+class _AvatarNarator extends StatelessWidget {
+  const _AvatarNarator({required this.tema, required this.bicara});
+
+  final PengaturanWarna tema;
+  final Animation<double> bicara;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 46,
+      height: 46,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          AnimatedBuilder(
+            animation: bicara,
+            builder: (context, _) {
+              return Container(
+                width: 40 + 6 * bicara.value,
+                height: 40 + 6 * bicara.value,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: tema.aksen.withValues(
+                      alpha: 0.32 - 0.2 * bicara.value,
+                    ),
+                    width: 1.6,
+                  ),
+                ),
+              );
+            },
+          ),
+          const IkonHelpdesk(ukuran: 34),
+        ],
+      ),
     );
   }
 }

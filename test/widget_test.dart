@@ -4,9 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:table_calendar/table_calendar.dart';
 
 import 'package:kalender_kemahasiswaan/kalender_hijriah.dart';
+import 'package:kalender_kemahasiswaan/kalender_tahunan.dart';
 import 'package:kalender_kemahasiswaan/main.dart';
+import 'package:kalender_kemahasiswaan/pengaturan_warna.dart';
 
 Future<void> bukaMenu(WidgetTester tester) async {
   await tester.tap(find.text('Profil'));
@@ -22,6 +25,10 @@ Future<void> bukaKustomisasi(WidgetTester tester) async {
 Future<void> bukaAplikasi(WidgetTester tester) async {
   await tester.pumpWidget(const KalenderKemahasiswaanApp());
   await tester.pump();
+  await tester.pump(const Duration(seconds: 3));
+  await tester.pumpAndSettle();
+  // Biarkan pemeriksaan pembaruan otomatis (jeda 2 detik) selesai agar tidak
+  // ada timer yang masih tertunda saat tes berakhir.
   await tester.pump(const Duration(seconds: 3));
   await tester.pumpAndSettle();
 }
@@ -135,6 +142,88 @@ void main() {
     expect(find.text('$tahun'), findsOneWidget);
     // Dialog langsung menggulir ke bulan yang sedang aktif.
     expect(find.text(namaBulan[sekarang.month - 1]), findsOneWidget);
+  });
+
+  testWidgets('pindah dari tanggal hari ini ke tanggal lain tanpa error', (
+    WidgetTester tester,
+  ) async {
+    // Animasi aktif, karena error hanya muncul saat AnimatedContainer
+    // bertransisi dari sorotan hari ini (lingkaran) ke tanggal terpilih.
+    TestWidgetsFlutterBinding
+            .instance
+            .platformDispatcher
+            .accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures();
+    addTearDown(() {
+      TestWidgetsFlutterBinding
+          .instance
+          .platformDispatcher
+          .accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+        disableAnimations: true,
+      );
+    });
+    SharedPreferences.setMockInitialValues({'agenda_cache_v1': '[]'});
+
+    await bukaAplikasi(tester);
+
+    final besok = DateTime.now().add(const Duration(days: 1));
+    final tanggalBaru = DateTime(besok.year, besok.month, besok.day);
+    final dynamic kalender = tester
+        .widgetList(find.byWidgetPredicate((w) => w is TableCalendar))
+        .first;
+    kalender.onDaySelected(tanggalBaru, tanggalBaru);
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('kalender tahunan tidak overflow pada bulan 6 baris', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 2340);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    var dipilih = DateTime(2026, 12, 14);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => Center(
+              child: ElevatedButton(
+                onPressed: () async {
+                  dipilih =
+                      await tampilkanKalenderTahunan(
+                        context,
+                        tema: PengaturanWarna.bawaan,
+                        tanggalTerpilih: dipilih,
+                        hariIni: DateTime(2026, 12, 14),
+                        tanggalBeragenda: const {'2026-12-14'},
+                      ) ??
+                      dipilih;
+                },
+                child: const Text('Buka'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Buka'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kalender Tahunan'), findsOneWidget);
+
+    final grid = find.byType(GridView);
+    expect(grid, findsOneWidget);
+    // Gulir ke atas dan ke bawah agar semua bulan 2026 dirender.
+    await tester.fling(grid, const Offset(0, 1500), 1500);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.fling(grid, const Offset(0, -1500), 1500);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('warna bebas dapat dipilih dan tersimpan permanen', (
@@ -335,11 +424,15 @@ void main() {
     await tester.pumpWidget(const KalenderKemahasiswaanApp());
     await tester.pump(const Duration(milliseconds: 120));
 
-    expect(find.text('OrmaKta'), findsOneWidget);
     expect(find.text('Kalender Ormawa'), findsOneWidget);
-    expect(find.byType(Image), findsNWidgets(14));
+    expect(find.text('14 ORMAWA • UKM • UKK'), findsOneWidget);
+    // 14 logo ormawa + logo OrmaKta di layar pembuka.
+    expect(find.byType(Image), findsNWidgets(15));
     expect(find.text('Kegiatan Terdekat'), findsNothing);
 
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    // Biarkan pemeriksaan pembaruan otomatis (jeda 2 detik) selesai.
     await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
 

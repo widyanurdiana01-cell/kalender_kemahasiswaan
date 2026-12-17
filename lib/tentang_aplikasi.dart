@@ -7,8 +7,8 @@ import 'package:flutter/services.dart';
 import 'pengaturan_warna.dart';
 
 /// Identitas aplikasi yang ditampilkan pada jendela "Tentang Aplikasi".
-const String versiAplikasi = '1.1.0';
-const String nomorBuildAplikasi = '2';
+const String versiAplikasi = '1.2.0';
+const String nomorBuildAplikasi = '3';
 const String pembuatAplikasi = 'Senat Mahasiswa 2026/2027';
 
 /// Membuka jendela informasi aplikasi bergaya macOS: kaca buram, deretan

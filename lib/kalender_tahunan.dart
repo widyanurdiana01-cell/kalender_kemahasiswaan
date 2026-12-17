@@ -308,7 +308,9 @@ class _LembarKalenderTahunanState extends State<_LembarKalenderTahunan> {
                 const spasi = 10.0;
                 final lebarKartu = (lebarIsi - spasi * (kolom - 1)) / kolom;
                 // Ruang untuk nama bulan, baris hari, dan enam baris tanggal.
-                final tinggiKartu = lebarKartu * 1.08;
+                // Faktor 1.16 memberi sisa ruang agar bulan dengan 6 baris
+                // tanggal tidak meluap (sebelumnya 1.08 → overflow ~0.39 px).
+                final tinggiKartu = lebarKartu * 1.16;
 
                 if (_kontroler == null) {
                   // Mulai dari baris yang memuat bulan terpilih.
@@ -602,62 +604,68 @@ class _SelHari extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => onPilih(tanggal),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            width: 19,
-            height: 19,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              gradient: terpilih
-                  ? LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [tema.aksen, tema.aksenGelap],
-                    )
-                  : null,
-              color: terpilih ? null : Colors.transparent,
-              shape: BoxShape.circle,
-              border: warnaCincin != null
-                  ? Border.all(color: warnaCincin.withValues(alpha: 0.9))
-                  : (hariIni && !terpilih
-                        ? Border.all(color: tema.aksen, width: 1.2)
-                        : null),
-              boxShadow: terpilih
-                  ? [
-                      BoxShadow(
-                        color: tema.aksen.withValues(alpha: 0.4),
-                        blurRadius: 7,
-                        offset: const Offset(0, 2),
-                      ),
-                    ]
-                  : null,
-            ),
-            child: Text(
-              '${tanggal.day}',
-              style: TextStyle(
-                color: warnaTeks,
-                fontSize: 9,
-                height: 1.1,
-                fontWeight: terpilih || hariIni
-                    ? FontWeight.w800
-                    : FontWeight.w500,
+      child: Center(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 19,
+                height: 19,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  gradient: terpilih
+                      ? LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [tema.aksen, tema.aksenGelap],
+                        )
+                      : null,
+                  color: terpilih ? null : Colors.transparent,
+                  shape: BoxShape.circle,
+                  border: warnaCincin != null
+                      ? Border.all(color: warnaCincin.withValues(alpha: 0.9))
+                      : (hariIni && !terpilih
+                            ? Border.all(color: tema.aksen, width: 1.2)
+                            : null),
+                  boxShadow: terpilih
+                      ? [
+                          BoxShadow(
+                            color: tema.aksen.withValues(alpha: 0.4),
+                            blurRadius: 7,
+                            offset: const Offset(0, 2),
+                          ),
+                        ]
+                      : null,
+                ),
+                child: Text(
+                  '${tanggal.day}',
+                  style: TextStyle(
+                    color: warnaTeks,
+                    fontSize: 9,
+                    height: 1.1,
+                    fontWeight: terpilih || hariIni
+                        ? FontWeight.w800
+                        : FontWeight.w500,
+                  ),
+                ),
               ),
-            ),
+              const SizedBox(height: 1),
+              Container(
+                width: 3,
+                height: 3,
+                decoration: BoxDecoration(
+                  color: adaAgenda
+                      ? (terpilih ? tema.diAksen : tema.aksen)
+                      : Colors.transparent,
+                  shape: BoxShape.circle,
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 1),
-          Container(
-            width: 3,
-            height: 3,
-            decoration: BoxDecoration(
-              color: adaAgenda
-                  ? (terpilih ? tema.diAksen : tema.aksen)
-                  : Colors.transparent,
-              shape: BoxShape.circle,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

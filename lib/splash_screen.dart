@@ -28,7 +28,6 @@ const Color _latar1 = Color(0xFF06110C);
 const Color _latar2 = Color(0xFF0B2116);
 const Color _latar3 = Color(0xFF07130E);
 const Color _emas = Color(0xFFD9BC72);
-const Color _teksTerang = Color(0xFFF5F1E6);
 const Color _teksLembut = Color(0xFFA9C3B2);
 const Color _teksSamar = Color(0xFF7E9987);
 
@@ -190,9 +189,6 @@ class _LayarSplashState extends State<LayarSplash>
       parent: _terbang,
       curve: const Interval(0, 0.2, curve: Curves.easeOutCubic),
     );
-    final aksen = widget.tema.aksen;
-    final aksenGelap = widget.tema.aksenGelap;
-
     return FadeTransition(
       opacity: anim,
       child: SlideTransition(
@@ -202,58 +198,14 @@ class _LayarSplashState extends State<LayarSplash>
         ).animate(anim),
         child: Column(
           children: [
-            Container(
-              width: 76,
-              height: 76,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [aksen, aksenGelap],
-                ),
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
-                boxShadow: [
-                  BoxShadow(
-                    color: _emas.withValues(alpha: 0.3),
-                    blurRadius: 30,
-                    spreadRadius: 2,
-                  ),
-                  BoxShadow(
-                    color: aksen.withValues(alpha: 0.35),
-                    blurRadius: 20,
-                    offset: const Offset(0, 8),
-                  ),
-                ],
-              ),
-              child: Center(
-                child: Container(
-                  width: 46,
-                  height: 46,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(15),
-                  ),
-                  child: Icon(
-                    Icons.calendar_month_rounded,
-                    color: aksen,
-                    size: 27,
-                  ),
-                ),
-              ),
+            // Logo yang sama dengan ikon OrmaKta di sisi kiri atas beranda.
+            Image.asset(
+              'assets/logo_ormakta.png',
+              height: 58,
+              fit: BoxFit.contain,
+              filterQuality: FilterQuality.high,
             ),
-            const SizedBox(height: 16),
-            const Text(
-              'OrmaKta',
-              style: TextStyle(
-                color: _teksTerang,
-                fontSize: 30,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -1.2,
-                height: 1.05,
-              ),
-            ),
-            const SizedBox(height: 5),
+            const SizedBox(height: 14),
             const Text(
               'Kalender Ormawa',
               style: TextStyle(
@@ -421,27 +373,9 @@ class _LayarSplashState extends State<LayarSplash>
           opacity: tileT,
           child: Transform.scale(
             scale: skala,
-            child: Container(
+            child: SizedBox(
               width: k.ukuran,
               height: k.ukuran,
-              padding: EdgeInsets.all(k.ukuran * 0.115),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF9F5EB),
-                borderRadius: BorderRadius.circular(k.ukuran * 0.3),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
-                boxShadow: [
-                  BoxShadow(
-                    color: _emas.withValues(alpha: 0.3),
-                    blurRadius: 18,
-                    offset: const Offset(0, 6),
-                  ),
-                  const BoxShadow(
-                    color: Color(0x55000000),
-                    blurRadius: 10,
-                    offset: Offset(0, 4),
-                  ),
-                ],
-              ),
               child: Image.asset(
                 'assets/logo_ormawa/${logo.$1}.png',
                 fit: BoxFit.contain,

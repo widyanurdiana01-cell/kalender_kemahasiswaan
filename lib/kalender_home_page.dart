@@ -14,6 +14,8 @@ import 'layanan_bantuan.dart';
 import 'hari_besar.dart';
 import 'kalender_hijriah.dart';
 import 'kalender_tahunan.dart';
+import 'dialog_pembaruan.dart';
+import 'layanan_pembaruan.dart';
 import 'layanan_agenda.dart';
 import 'layanan_ormawa.dart';
 import 'model_agenda.dart';
@@ -63,6 +65,21 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
     _selectedDay = _focusedDay;
     _muatOrmawa();
     _muatAgenda();
+    // Periksa pembaruan aplikasi di GitHub Releases secara otomatis.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Future.delayed(const Duration(seconds: 2), () {
+        if (mounted) _periksaPembaruan();
+      });
+    });
+  }
+
+  Future<void> _periksaPembaruan() async {
+    final info = await periksaPembaruanTersedia();
+    if (!mounted || info == null) return;
+    if (await pembaruanDiabaikan(info.versi)) return;
+    if (!mounted) return;
+    final diperbarui = await tampilkanDialogPembaruan(context, _tema, info);
+    if (!diperbarui) await abaikanPembaruan(info.versi);
   }
 
   Future<void> _muatAgenda({bool tampilkanPesan = false}) async {
@@ -111,7 +128,7 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
       sekarang.day,
     ).add(const Duration(days: 1));
     final agendaBesok =
-        _semuaAgenda.where((agenda) => isSameDay(agenda.waktu, besok)).toList()
+        _semuaAgenda.where((agenda) => agenda.mencakupHari(besok)).toList()
           ..sort((a, b) => a.waktu.compareTo(b.waktu));
     if (agendaBesok.isEmpty) return;
 
@@ -119,10 +136,14 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
     final daftar = <PengingatAgenda>[];
     for (final agenda in agendaBesok) {
       final ormawa = _ormawaUntuk(agenda.ormawaId);
+      final hariKe = agenda.nomorHari(besok);
       daftar.add(
         PengingatAgenda(
           judul: agenda.judul,
           keterangan: [
+            if (agenda.beberapaHari && hariKe != null)
+              'Hari ke-$hariKe dari ${agenda.jumlahHari}',
+            if (agenda.beberapaHari) _rentangTanggalTeks(agenda),
             agenda.rentangWaktuTeks,
             ormawa.kategori,
             if (agenda.lokasi.isNotEmpty) agenda.lokasi,
@@ -265,8 +286,37 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
 
   List<AgendaAcara> _getAgendasForDay(DateTime day) {
     return _semuaAgenda.where((agenda) {
-      return isSameDay(agenda.waktu, day);
+      return agenda.mencakupHari(day);
     }).toList();
+  }
+
+  /// Teks rentang tanggal kegiatan, misalnya "2–5 November 2026".
+  String _rentangTanggalTeks(AgendaAcara agenda) {
+    final mulai = agenda.tanggalMulai;
+    final akhir = agenda.hariTerakhir;
+    if (!agenda.beberapaHari) {
+      return DateFormat('d MMMM yyyy', 'id_ID').format(mulai);
+    }
+    if (mulai.year == akhir.year && mulai.month == akhir.month) {
+      return '${DateFormat('d', 'id_ID').format(mulai)}–'
+          '${DateFormat('d MMMM yyyy', 'id_ID').format(akhir)}';
+    }
+    if (mulai.year == akhir.year) {
+      return '${DateFormat('d MMM', 'id_ID').format(mulai)} – '
+          '${DateFormat('d MMM yyyy', 'id_ID').format(akhir)}';
+    }
+    return '${DateFormat('d MMM yyyy', 'id_ID').format(mulai)} – '
+        '${DateFormat('d MMM yyyy', 'id_ID').format(akhir)}';
+  }
+
+  /// Semua tanggal (format `yyyy-MM-dd`) yang dilalui agenda, termasuk hari
+  /// kedua dan seterusnya pada kegiatan yang berlangsung lebih dari sehari.
+  Set<String> _tanggalBeragenda() {
+    return {
+      for (final agenda in _semuaAgenda)
+        for (final hari in agenda.hariDilalui)
+          AgendaAcara.formatTanggalIso(hari),
+    };
   }
 
   /// Semua agenda dengan urutan waktu naik. Penyaringan ormawa hanya
@@ -298,7 +348,7 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
       tema: _tema,
       tanggalTerpilih: tanggalTerpilih,
       hariIni: DateTime.now(),
-      tanggalBeragenda: {for (final agenda in _semuaAgenda) agenda.tanggalIso},
+      tanggalBeragenda: _tanggalBeragenda(),
     );
     if (hasil == null || !mounted) return;
 
@@ -313,11 +363,13 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
     final warnaAgenda = <String, List<Color>>{};
     for (final agenda in _semuaAgenda) {
       final warna = _ormawaUntuk(agenda.ormawaId).warna;
-      final daftar = warnaAgenda.putIfAbsent(
-        agenda.tanggalIso,
-        () => <Color>[],
-      );
-      if (!daftar.contains(warna) && daftar.length < 3) daftar.add(warna);
+      for (final hari in agenda.hariDilalui) {
+        final daftar = warnaAgenda.putIfAbsent(
+          AgendaAcara.formatTanggalIso(hari),
+          () => <Color>[],
+        );
+        if (!daftar.contains(warna) && daftar.length < 3) daftar.add(warna);
+      }
     }
     final hasil = await tampilkanKalenderHijriah(
       context,
@@ -1475,6 +1527,37 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
     );
   }
 
+  Widget _tileTanggalForm({
+    required PengaturanWarna tema,
+    required Color warna,
+    required String label,
+    required DateTime tanggal,
+    required VoidCallback onTap,
+  }) {
+    return ListTile(
+      dense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+      tileColor: tema.isian,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: warna.withValues(alpha: 0.5)),
+      ),
+      leading: Icon(Icons.calendar_month_rounded, color: warna),
+      title: Text(
+        label,
+        style: TextStyle(fontSize: 11, color: tema.teksLembut),
+      ),
+      subtitle: Text(
+        DateFormat('EEE, d MMM yyyy', 'id_ID').format(tanggal),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontWeight: FontWeight.bold, color: tema.teks),
+      ),
+      trailing: Icon(Icons.edit_calendar_rounded, size: 18, color: warna),
+      onTap: onTap,
+    );
+  }
+
   // Modal Form Tambah / Edit Agenda Kegiatan
   void _bukaDialogFormAgenda({
     AgendaAcara? agendaUntukDiedit,
@@ -1499,8 +1582,15 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
       text: agendaUntukDiedit?.lokasi ?? '',
     );
 
-    DateTime tanggalTerpilih =
-        agendaUntukDiedit?.waktu ?? (_selectedDay ?? DateTime.now());
+    final awalTerpilih =
+        agendaUntukDiedit?.tanggalMulai ?? (_selectedDay ?? DateTime.now());
+    var tanggalTerpilih = DateTime(
+      awalTerpilih.year,
+      awalTerpilih.month,
+      awalTerpilih.day,
+    );
+    var tanggalSelesaiTerpilih =
+        agendaUntukDiedit?.hariTerakhir ?? tanggalTerpilih;
 
     var sepanjangHari = agendaUntukDiedit == null
         ? false
@@ -1528,7 +1618,16 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
             final warnaAktif = _ormawaUntuk(ormawaTerpilihId).warna;
             final menitMulai = jamMulai.hour * 60 + jamMulai.minute;
             final menitSelesai = jamSelesai.hour * 60 + jamSelesai.minute;
-            final waktuValid = sepanjangHari || menitSelesai > menitMulai;
+            final tanggalValid = !tanggalSelesaiTerpilih.isBefore(
+              tanggalTerpilih,
+            );
+            final beberapaHari = tanggalSelesaiTerpilih.isAfter(
+              tanggalTerpilih,
+            );
+            // Kegiatan lintas hari boleh selesai lebih awal (mis. 08.00 pada
+            // hari pertama sampai 12.00 pada hari terakhir).
+            final waktuValid =
+                sepanjangHari || beberapaHari || menitSelesai > menitMulai;
             return AlertDialog(
               backgroundColor: tema.kartu,
               insetPadding: const EdgeInsets.symmetric(
@@ -1652,33 +1751,11 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
                         ),
                       ),
                       const SizedBox(height: 12),
-                      ListTile(
-                        tileColor: tema.isian,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          side: BorderSide(
-                            color: warnaAktif.withValues(alpha: 0.5),
-                          ),
-                        ),
-                        leading: Icon(
-                          Icons.calendar_month_rounded,
-                          color: warnaAktif,
-                        ),
-                        title: Text(
-                          'Tanggal Pelaksanaan',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: tema.teksLembut,
-                          ),
-                        ),
-                        subtitle: Text(
-                          DateFormat('EEEE, d MMMM yyyy')
-                              .format(tanggalTerpilih),
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: tema.teks,
-                          ),
-                        ),
+                      _tileTanggalForm(
+                        tema: tema,
+                        warna: warnaAktif,
+                        label: 'Tanggal Mulai',
+                        tanggal: tanggalTerpilih,
                         onTap: () async {
                           final pilih = await showDatePicker(
                             context: context,
@@ -1687,10 +1764,58 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
                             lastDate: DateTime(2030, 12, 31),
                           );
                           if (pilih != null) {
-                            setDialogState(() => tanggalTerpilih = pilih);
+                            setDialogState(() {
+                              tanggalTerpilih = pilih;
+                              // Tanggal selesai tidak boleh mendahului
+                              // tanggal mulai.
+                              if (tanggalSelesaiTerpilih.isBefore(pilih)) {
+                                tanggalSelesaiTerpilih = pilih;
+                              }
+                            });
                           }
                         },
                       ),
+                      const SizedBox(height: 10),
+                      _tileTanggalForm(
+                        tema: tema,
+                        warna: warnaAktif,
+                        label: 'Tanggal Selesai',
+                        tanggal: tanggalSelesaiTerpilih,
+                        onTap: () async {
+                          final pilih = await showDatePicker(
+                            context: context,
+                            initialDate: tanggalSelesaiTerpilih,
+                            firstDate: tanggalTerpilih,
+                            lastDate: DateTime(2030, 12, 31),
+                          );
+                          if (pilih != null) {
+                            setDialogState(
+                              () => tanggalSelesaiTerpilih = pilih,
+                            );
+                          }
+                        },
+                      ),
+                      if (beberapaHari) ...[
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.date_range_rounded,
+                              size: 13,
+                              color: warnaAktif,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              'Berlangsung ${tanggalSelesaiTerpilih.difference(tanggalTerpilih).inDays + 1} hari',
+                              style: TextStyle(
+                                color: warnaAktif,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                       const SizedBox(height: 12),
                       Material(
                         color: tema.isian,
@@ -1814,13 +1939,18 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
                     ),
                   ),
                   onPressed: () {
-                    if (!waktuValid) return;
+                    if (!tanggalValid || !waktuValid) return;
                     if (formKey.currentState?.validate() ?? false) {
                       late AgendaAcara agendaTersimpan;
                       final tanggalSaja = DateTime(
                         tanggalTerpilih.year,
                         tanggalTerpilih.month,
                         tanggalTerpilih.day,
+                      );
+                      final tanggalSelesaiSaja = DateTime(
+                        tanggalSelesaiTerpilih.year,
+                        tanggalSelesaiTerpilih.month,
+                        tanggalSelesaiTerpilih.day,
                       );
                       final waktuMulai = sepanjangHari
                           ? tanggalSaja
@@ -1834,12 +1964,15 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
                       final waktuSelesai = sepanjangHari
                           ? null
                           : DateTime(
-                              tanggalTerpilih.year,
-                              tanggalTerpilih.month,
-                              tanggalTerpilih.day,
+                              tanggalSelesaiTerpilih.year,
+                              tanggalSelesaiTerpilih.month,
+                              tanggalSelesaiTerpilih.day,
                               jamSelesai.hour,
                               jamSelesai.minute,
                             );
+                      final akhirBerbeda = beberapaHari
+                          ? tanggalSelesaiSaja
+                          : null;
 
                       setState(() {
                         if (agendaUntukDiedit == null) {
@@ -1850,6 +1983,7 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
                             deskripsi: deskripsiCtrl.text.trim(),
                             waktu: waktuMulai,
                             waktuSelesai: waktuSelesai,
+                            tanggalSelesai: akhirBerbeda,
                             lokasi: lokasiCtrl.text.trim(),
                             ormawaId: ormawaTerpilihId,
                           );
@@ -1860,6 +1994,7 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
                               .trim();
                           agendaUntukDiedit.waktu = waktuMulai;
                           agendaUntukDiedit.waktuSelesai = waktuSelesai;
+                          agendaUntukDiedit.tanggalSelesai = akhirBerbeda;
                           agendaUntukDiedit.lokasi = lokasiCtrl.text.trim();
                           agendaUntukDiedit.ormawaId = ormawaTerpilihId;
                           agendaTersimpan = agendaUntukDiedit;
@@ -2035,6 +2170,25 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
     );
   }
 
+  /// Aksi cepat dari narator Help Desk, dijalankan setelah panel ditutup.
+  void _aksiCepatHelpdesk(String aksi) {
+    if (!mounted) return;
+    switch (aksi) {
+      case 'kalender_tahunan':
+        _bukaKalenderTahunan();
+        break;
+      case 'panel_agenda':
+        _bukaPanelAgenda();
+        break;
+      case 'panel_notifikasi':
+        _bukaPanelNotifikasi();
+        break;
+      case 'tambah_agenda':
+        _bukaTambahAgenda();
+        break;
+    }
+  }
+
   Widget _tombolHelpdesk(PengaturanWarna tema) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
@@ -2048,7 +2202,9 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
               tema: _tema,
               modeAdmin: _modeAdmin,
               daftarOrmawa: _daftarOrmawa,
+              daftarAgenda: _semuaAgenda,
               layananBantuan: _layananBantuan,
+              onAksiCepat: _aksiCepatHelpdesk,
             );
           },
           skala: 0.9,
@@ -2316,7 +2472,9 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
                   HapticFeedback.selectionClick();
                   setState(() {
                     _selectedDay = selectedDay;
-                    _focusedDay = focusedDay;
+                    // Ikuti bulan tanggal yang diketuk, termasuk saat mengetuk
+                    // tanggal bulan sebelah (mis. 1 Januari di tampilan Des).
+                    _focusedDay = selectedDay;
                   });
                 }
               },
@@ -2472,6 +2630,9 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
       warnaHijriah = tema.teksSamar;
     }
 
+    // Hanya tanggal terpilih yang punya dekorasi. Tanggal hari ini tidak
+    // lagi memakai dekorasi lingkaran agar tidak bertabrakan dengan transisi
+    // AnimatedContainer ke tanggal terpilih (penyebab error layar merah).
     BoxDecoration? dekorasi;
     if (terpilih) {
       dekorasi = BoxDecoration(
@@ -2485,8 +2646,6 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
           ),
         ],
       );
-    } else if (hariIni) {
-      dekorasi = BoxDecoration(color: tema.isian, shape: BoxShape.circle);
     }
 
     // Garis bawah berwarna ormawa sebagai penanda ada kegiatan.
@@ -2675,7 +2834,11 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
     final kartu = TekanSkala(
       onTap: () => _bukaDetailAgenda(item),
       skala: 0.985,
-      child: _buildColorfulAgendaCard(item, tema),
+      child: _buildColorfulAgendaCard(
+        item,
+        tema,
+        hariAcuan: _selectedDay ?? _focusedDay,
+      ),
     );
     if (!_modeAdmin) return kartu;
 
@@ -3095,12 +3258,19 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
     AgendaAcara item,
     PengaturanWarna tema, {
     VoidCallback? onBerubah,
+    DateTime? hariAcuan,
   }) {
     final ormawa = _ormawaUntuk(item.ormawaId);
     final warna = ormawa.warna;
     final warnaGelap = Color.lerp(warna, Colors.black, 0.3)!;
-    final jam = item.rentangWaktuTeks;
+    final nomorHari = hariAcuan == null ? null : item.nomorHari(hariAcuan);
+    final jam = item.beberapaHari
+        ? (nomorHari != null
+              ? 'Hari $nomorHari/${item.jumlahHari}'
+              : '${item.jumlahHari} hari')
+        : item.rentangWaktuTeks;
     final keterangan = [
+      if (item.beberapaHari) _rentangTanggalTeks(item),
       ormawa.kategori,
       if (item.lokasi.isNotEmpty) item.lokasi,
     ].join(' • ');
@@ -3570,12 +3740,10 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
     final hariIni = DateTime(sekarang.year, sekarang.month, sekarang.day);
     final batas = hariIni.add(const Duration(days: 14));
     final daftar = _semuaAgenda.where((agenda) {
-      final tanggal = DateTime(
-        agenda.waktu.year,
-        agenda.waktu.month,
-        agenda.waktu.day,
-      );
-      return !tanggal.isBefore(hariIni) && !tanggal.isAfter(batas);
+      // Kegiatan yang sedang berlangsung (mulai sebelum hari ini) tetap
+      // ditampilkan selama hari terakhirnya belum lewat.
+      return !agenda.hariTerakhir.isBefore(hariIni) &&
+          !agenda.tanggalMulai.isAfter(batas);
     }).toList()..sort((a, b) => a.waktu.compareTo(b.waktu));
 
     showModalBottomSheet<void>(
@@ -3686,20 +3854,21 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
                         itemBuilder: (context, index) {
                           final item = daftar[index];
                           final ormawa = _ormawaUntuk(item.ormawaId);
-                          final tanggal = DateTime(
-                            item.waktu.year,
-                            item.waktu.month,
-                            item.waktu.day,
-                          );
+                          final tanggal = item.tanggalMulai;
                           final selisih = tanggal.difference(hariIni).inDays;
                           final label = selisih == 0
                               ? 'Hari ini'
+                              : selisih < 0 && item.mencakupHari(hariIni)
+                              ? 'Berlangsung'
                               : selisih == 1
                               ? 'Besok'
                               : DateFormat(
                                   'EEEE, d MMMM',
                                   'id_ID',
                                 ).format(tanggal);
+                          final rentang = item.beberapaHari
+                              ? '${item.jumlahHari} hari'
+                              : item.rentangWaktuTeks;
                           return TekanSkala(
                             onTap: () {
                               Navigator.pop(ctx);
@@ -3759,7 +3928,7 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
                                         ),
                                         const SizedBox(height: 2),
                                         Text(
-                                          '$label • ${item.rentangWaktuTeks} • '
+                                          '$label • $rentang • '
                                           '${ormawa.kategori}',
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
@@ -4147,9 +4316,12 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
                     tema,
                     ikon: Icons.calendar_month_rounded,
                     label: 'TANGGAL',
-                    nilai:
-                        '${DateFormat('EEEE, d MMMM yyyy').format(item.waktu)}\n'
-                        '${tanggalHijriah(item.waktu)}',
+                    nilai: item.beberapaHari
+                        ? '${DateFormat('EEEE, d MMMM yyyy', 'id_ID').format(item.tanggalMulai)}\n'
+                              's.d. ${DateFormat('EEEE, d MMMM yyyy', 'id_ID').format(item.hariTerakhir)}\n'
+                              '${item.jumlahHari} hari'
+                        : '${DateFormat('EEEE, d MMMM yyyy', 'id_ID').format(item.tanggalMulai)}\n'
+                              '${tanggalHijriah(item.tanggalMulai)}',
                     warna: warna,
                   ),
                   const SizedBox(height: 9),
