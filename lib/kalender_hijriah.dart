@@ -579,9 +579,9 @@ class _LembarKalenderHijriahState extends State<_LembarKalenderHijriah> {
         tanggal.weekday == DateTime.saturday ||
         tanggal.weekday == DateTime.sunday;
     final hariBesar = hariBesarPada(tanggal);
-    final warnaCincin = hariBesar == null
-        ? null
-        : (hariBesar.libur ? tema.liburNasional : tema.peringatanNasional);
+    final libur = hariBesar != null && hariBesar.libur;
+    // Hari besar bukan libur: angka kuning tebal. Libur nasional: merah tebal.
+    final peringatan = hariBesar != null && !libur;
 
     final Color warnaHijriah;
     final Color warnaMasehi;
@@ -591,6 +591,12 @@ class _LembarKalenderHijriahState extends State<_LembarKalenderHijriah> {
     } else if (hariIni) {
       warnaHijriah = tema.aksenTeks;
       warnaMasehi = tema.teksRedup;
+    } else if (libur) {
+      warnaHijriah = tema.liburNasional;
+      warnaMasehi = tema.liburNasional.withValues(alpha: 0.75);
+    } else if (peringatan) {
+      warnaHijriah = tema.peringatanNasional;
+      warnaMasehi = tema.peringatanNasional.withValues(alpha: 0.8);
     } else if (akhirPekan) {
       warnaHijriah = tema.aksenTeks.withValues(alpha: 0.9);
       warnaMasehi = tema.teksSamar;
@@ -640,6 +646,8 @@ class _LembarKalenderHijriahState extends State<_LembarKalenderHijriah> {
                   fontSize: 12.5,
                   fontWeight: terpilih || hariIni
                       ? FontWeight.w700
+                      : (libur || peringatan)
+                      ? FontWeight.w800
                       : FontWeight.w500,
                   height: 1.1,
                 ),
@@ -700,28 +708,6 @@ class _LembarKalenderHijriahState extends State<_LembarKalenderHijriah> {
       ),
     );
 
-    Widget sel = isi;
-    if (warnaCincin != null) {
-      sel = Container(
-        width: 44,
-        height: 44,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: warnaCincin.withValues(alpha: 0.9),
-            width: 1.5,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: warnaCincin.withValues(alpha: 0.16),
-              blurRadius: 4,
-            ),
-          ],
-        ),
-        child: Center(child: sel),
-      );
-    }
-
     return TekanSkala(
       onTap: () {
         HapticFeedback.selectionClick();
@@ -729,7 +715,7 @@ class _LembarKalenderHijriahState extends State<_LembarKalenderHijriah> {
       },
       skala: 0.88,
       getar: false,
-      child: SizedBox(height: 44, child: Center(child: sel)),
+      child: SizedBox(height: 44, child: Center(child: isi)),
     );
   }
 

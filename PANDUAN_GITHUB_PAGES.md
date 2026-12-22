@@ -93,10 +93,6 @@ PWA hanya bisa dipasang lewat **HTTPS**; GitHub Pages sudah menyediakannya.
   daftar ormawa selalu sama di keduanya.
 - Login admin, ubah password, kalender tahunan, dan pengelolaan ormawa juga
   berfungsi di browser. Password admin tersimpan per browser/perangkat.
-- **Help Desk AI tidak aktif di PWA publik.** API key DeepSeek sengaja tidak
-  ditanam di kode agar tidak bisa diambil dari situs. Untuk APK Android dengan
-  Help Desk aktif, build dengan
-  `--dart-define=HELPDESK_API_KEY=sk-...`.
 - Setelah update aplikasi, service worker mungkin masih menyimpan versi lama
   sebentar. Tutup lalu buka kembali tab, atau tarik untuk menyegarkan.
 - Jika halaman kosong: pastikan **Settings → Pages** sudah menunjuk ke

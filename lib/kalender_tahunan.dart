@@ -20,7 +20,8 @@ const List<String> _namaBulan = [
   'Desember',
 ];
 
-const List<String> _singkatHari = ['S', 'S', 'R', 'K', 'J', 'S', 'M'];
+// Dimulai dari Minggu: Minggu, Senin, Selasa, Rabu, Kamis, Jumat, Sabtu.
+const List<String> _singkatHari = ['M', 'S', 'S', 'R', 'K', 'J', 'S'];
 
 const int _tahunAwal = 2025;
 const int _tahunAkhir = 2030;
@@ -296,7 +297,8 @@ class _LembarKalenderTahunanState extends State<_LembarKalenderTahunan> {
                 _legenda(tema, tema.aksen, 'Dipilih', terisi: true),
                 _legenda(tema, tema.aksen, 'Hari ini', terisi: false),
                 _legenda(tema, tema.aksen, 'Ada agenda', titik: true),
-                _legenda(tema, tema.liburNasional, 'Hari besar'),
+                _legenda(tema, tema.liburNasional, 'Tanggal merah (libur / Minggu)', angka: true),
+                _legenda(tema, tema.peringatanNasional, 'Hari besar', angka: true),
               ],
             ),
           ),
@@ -360,6 +362,7 @@ class _LembarKalenderTahunanState extends State<_LembarKalenderTahunan> {
     String label, {
     bool terisi = false,
     bool titik = false,
+    bool angka = false,
   }) {
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -369,6 +372,16 @@ class _LembarKalenderTahunanState extends State<_LembarKalenderTahunan> {
             width: 5,
             height: 5,
             decoration: BoxDecoration(color: warna, shape: BoxShape.circle),
+          )
+        else if (angka)
+          Text(
+            '7',
+            style: TextStyle(
+              color: warna,
+              fontSize: 10,
+              fontWeight: FontWeight.w800,
+              height: 1.1,
+            ),
           )
         else
           Container(
@@ -447,7 +460,8 @@ class _BulanMini extends StatelessWidget {
   Widget build(BuildContext context) {
     final hariPertama = DateTime(tahun, bulan, 1);
     final jumlahHari = DateTime(tahun, bulan + 1, 0).day;
-    final offset = hariPertama.weekday - 1;
+    // Grid dimulai hari Minggu: Minggu (7) → offset 0, Senin (1) → offset 1.
+    final offset = hariPertama.weekday % 7;
     final jumlahBaris = ((offset + jumlahHari) / 7).ceil();
 
     final bulanTerpilih =
@@ -522,21 +536,24 @@ class _BulanMini extends StatelessWidget {
           ),
           const SizedBox(height: 3),
           Row(
-            children: _singkatHari
-                .map(
-                  (hari) => Expanded(
-                    child: Text(
-                      hari,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: tema.teksSamar,
-                        fontSize: 7.5,
-                        fontWeight: FontWeight.w700,
-                      ),
+            children: [
+              for (var i = 0; i < _singkatHari.length; i++)
+                Expanded(
+                  child: Text(
+                    _singkatHari[i],
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: i == 0
+                          ? tema.liburNasional
+                          : i == 6
+                          ? tema.aksenTeks.withValues(alpha: 0.85)
+                          : tema.teksSamar,
+                      fontSize: 7.5,
+                      fontWeight: i == 0 ? FontWeight.w800 : FontWeight.w700,
                     ),
                   ),
-                )
-                .toList(),
+                ),
+            ],
           ),
           const SizedBox(height: 1),
           ...List.generate(jumlahBaris, (baris) {
@@ -594,12 +611,19 @@ class _SelHari extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hariBesar = hariBesarPada(tanggal);
-    final warnaCincin = hariBesar == null
-        ? null
-        : (hariBesar.libur ? tema.liburNasional : tema.peringatanNasional);
+    final libur = hariBesar != null && hariBesar.libur;
+    // Hari besar/peringatan nasional yang bukan libur: angka kuning tebal.
+    final peringatan = hariBesar != null && !libur;
+    final minggu = tanggal.weekday == DateTime.sunday;
     final warnaTeks = terpilih
         ? tema.diAksen
-        : (warnaCincin ?? (hariIni ? tema.aksenTeks : tema.teksLembut));
+        : libur
+        ? tema.liburNasional
+        : peringatan
+        ? tema.peringatanNasional
+        : minggu
+        ? tema.liburNasional
+        : (hariIni ? tema.aksenTeks : tema.teksLembut);
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -625,11 +649,9 @@ class _SelHari extends StatelessWidget {
                       : null,
                   color: terpilih ? null : Colors.transparent,
                   shape: BoxShape.circle,
-                  border: warnaCincin != null
-                      ? Border.all(color: warnaCincin.withValues(alpha: 0.9))
-                      : (hariIni && !terpilih
-                            ? Border.all(color: tema.aksen, width: 1.2)
-                            : null),
+                  border: hariIni && !terpilih
+                      ? Border.all(color: tema.aksen, width: 1.2)
+                      : null,
                   boxShadow: terpilih
                       ? [
                           BoxShadow(
@@ -646,8 +668,10 @@ class _SelHari extends StatelessWidget {
                     color: warnaTeks,
                     fontSize: 9,
                     height: 1.1,
-                    fontWeight: terpilih || hariIni
+                    fontWeight: terpilih || hariIni || libur || peringatan
                         ? FontWeight.w800
+                        : minggu
+                        ? FontWeight.w700
                         : FontWeight.w500,
                   ),
                 ),

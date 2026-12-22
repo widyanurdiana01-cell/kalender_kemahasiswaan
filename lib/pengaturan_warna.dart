@@ -95,13 +95,14 @@ class PengaturanWarna {
     return aksenTerang ? aksen : Color.lerp(aksen, Colors.white, 0.55)!;
   }
 
-  /// Warna cincin tanggal libur nasional.
+  /// Warna angka tanggal libur nasional dan hari Minggu.
   Color get liburNasional =>
       gelap ? const Color(0xFFF87171) : const Color(0xFFB91C1C);
 
-  /// Warna cincin hari besar/peringatan nasional.
+  /// Warna penanda hari besar/peringatan nasional (angka kuning tebal).
+  /// Di mode terang memakai kuning keemasan yang tetap terbaca di atas kartu.
   Color get peringatanNasional =>
-      gelap ? const Color(0xFFFBBF24) : const Color(0xFFB45309);
+      gelap ? const Color(0xFFFBBF24) : const Color(0xFFC28200);
 
   /// Warna teks/ikon yang kontras di atas latar [aksen].
   Color get diAksen =>
