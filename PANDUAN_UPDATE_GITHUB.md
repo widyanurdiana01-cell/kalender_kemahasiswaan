@@ -1,7 +1,7 @@
 # Panduan Rilis & Notifikasi Update Otomatis (GitHub)
 
 Aplikasi OrmaKta memeriksa rilis terbaru di GitHub Releases saat dibuka
-(lewat `https://api.github.com/repos/senat-stielm/kalenderSEMA/releases/latest`).
+(lewat `https://api.github.com/repos/widyanurdiana01-cell/kalender_kemahasiswaan/releases/latest`).
 Jika ada versi yang lebih baru, semua pengguna otomatis melihat dialog
 **"Pembaruan Tersedia"** dengan catatan rilis dan tombol **Perbarui Sekarang**
 yang membuka tautan unduhan APK (diutamakan berkas `arm64`).

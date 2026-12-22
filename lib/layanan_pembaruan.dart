@@ -6,7 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'tentang_aplikasi.dart';
 
 /// Repositori GitHub tempat rilis APK OrmaKta diunggah.
-const String repoPembaruan = 'senat-stielm/kalenderSEMA';
+const String repoPembaruan = 'widyanurdiana01-cell/kalender_kemahasiswaan';
 
 const String _alamatRilisTerbaru =
     'https://api.github.com/repos/$repoPembaruan/releases/latest';
