@@ -20,8 +20,8 @@ void main() {
     final klien = MockClient((request) async {
       return http.Response(
         jsonEncode({
-          'tag_name': 'v1.2.0',
-          'html_url': 'https://github.com/senat-stielm/kalenderSEMA/releases/tag/v1.2.0',
+          'tag_name': 'v2.0.0',
+          'html_url': 'https://github.com/senat-stielm/kalenderSEMA/releases/tag/v2.0.0',
           'body': 'Catatan rilis baru',
           'draft': false,
           'prerelease': false,
@@ -42,7 +42,7 @@ void main() {
 
     final info = await periksaPembaruanTersedia(klien: klien);
     expect(info, isNotNull);
-    expect(info!.versi, '1.2.0');
+    expect(info!.versi, '2.0.0');
     expect(info.urlUnduh, 'https://example.test/arm64.apk');
     expect(info.catatan, 'Catatan rilis baru');
   });

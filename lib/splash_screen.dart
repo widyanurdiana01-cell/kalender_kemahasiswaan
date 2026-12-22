@@ -217,7 +217,7 @@ class _LayarSplashState extends State<LayarSplash>
             ),
             const SizedBox(height: 5),
             const Text(
-              'Senat • BEM • HMPS • UKM • UKK',
+              'Senat Mahasiswa • BEM • HMPS • UKM • UKK',
               style: TextStyle(
                 color: _teksSamar,
                 fontSize: 9.5,

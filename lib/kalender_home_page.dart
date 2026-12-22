@@ -6,12 +6,10 @@ import 'package:table_calendar/table_calendar.dart';
 import 'auth_admin.dart';
 import 'dialog_admin.dart';
 import 'dialog_ormawa.dart';
-import 'dialog_sumber_bantuan.dart';
+import 'dock_navigasi.dart';
 import 'gaya_iphone.dart';
-import 'helpdesk_chat.dart';
-import 'ikon_helpdesk.dart';
-import 'layanan_bantuan.dart';
 import 'hari_besar.dart';
+import 'ikon_hidup.dart';
 import 'kalender_hijriah.dart';
 import 'kalender_tahunan.dart';
 import 'dialog_pembaruan.dart';
@@ -46,7 +44,6 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
 
   final LayananAgenda _layananAgenda = LayananAgenda();
   final LayananOrmawa _layananOrmawa = LayananOrmawa();
-  final LayananBantuan _layananBantuan = LayananBantuan();
   final AuthAdmin _authAdmin = AuthAdmin();
 
   List<Ormawa> _daftarOrmawa = List.of(ormawaBawaan);
@@ -54,8 +51,28 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
   bool _memuatAgenda = true;
   bool _sedangMenyinkron = false;
   bool _modeAdmin = false;
+  int _tabDock = 0;
   bool _pengingatH1Ditampilkan = false;
   String? _galatSinkron;
+
+  // Cache data kalender per tanggal agar membangun ulang sel saat menggeser
+  // bulan tidak menghitung ulang konversi Hijriah dan hari besar.
+  final Map<int, int?> _cacheHijriah = {};
+  final Map<int, HariBesar?> _cacheHariBesar = {};
+
+  int _kunciHari(DateTime hari) => hari.year * 10000 + hari.month * 100 + hari.day;
+
+  int? _nomorHijriahTersimpan(DateTime hari) {
+    final kunci = _kunciHari(hari);
+    if (_cacheHijriah.containsKey(kunci)) return _cacheHijriah[kunci];
+    return _cacheHijriah[kunci] = nomorHariHijriah(hari);
+  }
+
+  HariBesar? _hariBesarTersimpan(DateTime hari) {
+    final kunci = _kunciHari(hari);
+    if (_cacheHariBesar.containsKey(kunci)) return _cacheHariBesar[kunci];
+    return _cacheHariBesar[kunci] = hariBesarPada(hari);
+  }
 
   PengaturanWarna get _tema => widget.tema;
 
@@ -516,6 +533,8 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
                 tema,
                 ikon: Icons.password_rounded,
                 judul: 'Ubah Password Admin',
+                warna: const Color(0xFFA855F7),
+                fase: 0,
                 onTap: () {
                   Navigator.pop(ctx);
                   _bukaDialogUbahSandi();
@@ -526,6 +545,8 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
                 tema,
                 ikon: Icons.sync_rounded,
                 judul: 'Sinkronkan Agenda Sekarang',
+                warna: const Color(0xFF38BDF8),
+                fase: 1,
                 onTap: () {
                   Navigator.pop(ctx);
                   _muatAgenda(tampilkanPesan: true);
@@ -534,24 +555,10 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
               _barisMenuAdmin(
                 ctx,
                 tema,
-                ikon: Icons.menu_book_rounded,
-                judul: 'Kelola Sumber Help Desk',
-                onTap: () {
-                  Navigator.pop(ctx);
-                  tampilkanKelolaSumberBantuan(
-                    context,
-                    tema: _tema,
-                    layanan: _layananBantuan,
-                    sumberAwal: const [],
-                  );
-                },
-              ),
-              _barisMenuAdmin(
-                ctx,
-                tema,
                 ikon: Icons.logout_rounded,
                 judul: 'Keluar Mode Admin',
-                warna: tema.peringatan,
+                warna: tema.bahaya,
+                fase: 2,
                 onTap: () {
                   Navigator.pop(ctx);
                   setState(() => _modeAdmin = false);
@@ -605,6 +612,7 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
     required String judul,
     required VoidCallback onTap,
     Color? warna,
+    int fase = 0,
   }) {
     final c = warna ?? tema.aksen;
     return InkWell(
@@ -620,14 +628,13 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
         ),
         child: Row(
           children: [
-            Container(
-              width: 28,
-              height: 28,
-              decoration: BoxDecoration(
-                color: c.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(9),
-              ),
-              child: Icon(ikon, color: c, size: 15),
+            IkonHidup(
+              ikon: ikon,
+              warna: c,
+              ukuran: 30,
+              radius: 10,
+              ukuranIkon: 16,
+              fase: fase,
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -713,29 +720,13 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
                     padding: const EdgeInsets.fromLTRB(20, 2, 20, 12),
                     child: Row(
                       children: [
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [tema.aksen, tema.aksenGelap],
-                            ),
-                            borderRadius: BorderRadius.circular(14),
-                            boxShadow: [
-                              BoxShadow(
-                                color: tema.aksen.withValues(alpha: 0.35),
-                                blurRadius: 12,
-                                offset: const Offset(0, 4),
-                              ),
-                            ],
-                          ),
-                          child: Icon(
-                            Icons.palette_rounded,
-                            color: tema.diAksen,
-                            size: 20,
-                          ),
+                        IkonHidup(
+                          ikon: Icons.palette_rounded,
+                          warna: tema.aksen,
+                          warnaGelap: tema.aksenGelap,
+                          ukuran: 40,
+                          radius: 14,
+                          ukuranIkon: 20,
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -2165,78 +2156,6 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
         ),
       ),
       bottomNavigationBar: _buildNavigasiBawah(tema),
-      floatingActionButton: _tombolHelpdesk(tema),
-      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
-    );
-  }
-
-  /// Aksi cepat dari narator Help Desk, dijalankan setelah panel ditutup.
-  void _aksiCepatHelpdesk(String aksi) {
-    if (!mounted) return;
-    switch (aksi) {
-      case 'kalender_tahunan':
-        _bukaKalenderTahunan();
-        break;
-      case 'panel_agenda':
-        _bukaPanelAgenda();
-        break;
-      case 'panel_notifikasi':
-        _bukaPanelNotifikasi();
-        break;
-      case 'tambah_agenda':
-        _bukaTambahAgenda();
-        break;
-    }
-  }
-
-  Widget _tombolHelpdesk(PengaturanWarna tema) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 2),
-      child: Tooltip(
-        message: 'Help Desk AI',
-        child: TekanSkala(
-          onTap: () {
-            HapticFeedback.lightImpact();
-            tampilkanHelpdesk(
-              context,
-              tema: _tema,
-              modeAdmin: _modeAdmin,
-              daftarOrmawa: _daftarOrmawa,
-              daftarAgenda: _semuaAgenda,
-              layananBantuan: _layananBantuan,
-              onAksiCepat: _aksiCepatHelpdesk,
-            );
-          },
-          skala: 0.9,
-          child: Semantics(
-            button: true,
-            label: 'Buka Help Desk AI',
-            child: SizedBox(
-              width: 56,
-              height: 56,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Container(
-                    width: 54,
-                    height: 54,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: RadialGradient(
-                        colors: [
-                          tema.aksen.withValues(alpha: 0.28),
-                          tema.aksen.withValues(alpha: 0),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const IkonHelpdesk(ukuran: 48),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 
@@ -2266,7 +2185,9 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
           Padding(
             padding: const EdgeInsets.only(left: 2),
             child: Text(
-              _modeAdmin ? 'Mode admin aktif' : 'Senat • BEM • HMPS • UKM',
+              _modeAdmin
+                  ? 'Mode admin aktif'
+                  : 'Senat Mahasiswa • BEM • HMPS • UKM • UKK',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -2429,34 +2350,49 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
             ),
             _bannerHariBesar(tema),
             const SizedBox(height: 8),
-            TableCalendar<AgendaAcara>(
+            RepaintBoundary(
+              child: TableCalendar<AgendaAcara>(
               firstDay: DateTime.utc(2025, 1, 1),
               lastDay: DateTime.utc(2030, 12, 31),
               focusedDay: _focusedDay,
               headerVisible: false,
               rowHeight: 46,
               daysOfWeekHeight: 26,
+              pageAnimationDuration: const Duration(milliseconds: 200),
+              pageAnimationCurve: Curves.easeOutCubic,
+              formatAnimationDuration: const Duration(milliseconds: 180),
               selectedDayPredicate: (day) => isSameDay(_selectedDay, day),
               eventLoader: _getAgendasForDay,
               locale: 'id_ID',
-              startingDayOfWeek: StartingDayOfWeek.monday,
+              // Minggu menjadi kolom pertama (paling kiri).
+              startingDayOfWeek: StartingDayOfWeek.sunday,
               availableGestures: AvailableGestures.horizontalSwipe,
-              daysOfWeekStyle: DaysOfWeekStyle(
-                weekdayStyle: TextStyle(
-                  color: tema.teksSamar,
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w500,
-                  letterSpacing: 0.2,
-                ),
-                weekendStyle: TextStyle(
-                  color: tema.aksenTeks.withValues(alpha: 0.9),
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w500,
-                  letterSpacing: 0.2,
-                ),
-              ),
               calendarStyle: const CalendarStyle(markersMaxCount: 0),
               calendarBuilders: CalendarBuilders<AgendaAcara>(
+                // Nama hari: Minggu merah, Sabtu aksen, lainnya abu-abu.
+                dowBuilder: (context, day) {
+                  final minggu = day.weekday == DateTime.sunday;
+                  final sabtu = day.weekday == DateTime.saturday;
+                  return Center(
+                    child: ExcludeSemantics(
+                      child: Text(
+                        DateFormat.E('id_ID').format(day),
+                        style: TextStyle(
+                          color: minggu
+                              ? tema.liburNasional
+                              : sabtu
+                              ? tema.aksenTeks.withValues(alpha: 0.9)
+                              : tema.teksSamar,
+                          fontSize: 10.5,
+                          fontWeight: minggu
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          letterSpacing: 0.2,
+                        ),
+                      ),
+                    ),
+                  );
+                },
                 defaultBuilder: (context, day, focusedDay) =>
                     _selKalender(day, tema, terpilih: false, luarBulan: false),
                 todayBuilder: (context, day, focusedDay) =>
@@ -2483,6 +2419,7 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
                   setState(() => _focusedDay = focusedDay);
                 }
               },
+              ),
             ),
           ],
         ),
@@ -2598,33 +2535,64 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
     required bool luarBulan,
   }) {
     final hariIni = isSameDay(hari, DateTime.now());
-    final agenda = luarBulan ? const <AgendaAcara>[] : _getAgendasForDay(hari);
-    final akhirPekan =
-        hari.weekday == DateTime.saturday || hari.weekday == DateTime.sunday;
+    final hariMinggu = hari.weekday == DateTime.sunday;
+    final hariSabtu = hari.weekday == DateTime.saturday;
+
+    // Penanda hari tanpa cincin: libur nasional dan hari Minggu memakai angka
+    // merah (libur nasional tebal), sedangkan hari besar/peringatan nasional
+    // yang bukan hari libur memakai angka kuning tebal.
+    final hariBesar = luarBulan ? null : _hariBesarTersimpan(hari);
+    final liburNasional = hariBesar != null && hariBesar.libur;
+    final peringatan = hariBesar != null && !hariBesar.libur;
 
     final Color warnaTeks;
     if (terpilih) {
       warnaTeks = tema.diAksen;
     } else if (luarBulan) {
       warnaTeks = tema.teks.withValues(alpha: 0.26);
+    } else if (liburNasional) {
+      warnaTeks = tema.liburNasional;
+    } else if (peringatan) {
+      warnaTeks = tema.peringatanNasional;
+    } else if (hariMinggu) {
+      warnaTeks = tema.liburNasional;
     } else if (hariIni) {
       warnaTeks = tema.teks;
-    } else if (akhirPekan) {
+    } else if (hariSabtu) {
       warnaTeks = tema.aksenTeks.withValues(alpha: 0.9);
     } else {
       warnaTeks = tema.teks.withValues(alpha: 0.88);
     }
 
+    final FontWeight bobotTeks;
+    if (terpilih) {
+      bobotTeks = FontWeight.w700;
+    } else if (liburNasional || peringatan) {
+      bobotTeks = FontWeight.w800;
+    } else if (hariIni) {
+      bobotTeks = FontWeight.w700;
+    } else if (hariMinggu) {
+      bobotTeks = FontWeight.w600;
+    } else {
+      bobotTeks = FontWeight.w500;
+    }
+
     // Angka Hijriah kecil di bawah tanggal Masehi.
-    final nomorHijriah = nomorHariHijriah(hari);
+    final nomorHijriah = _nomorHijriahTersimpan(hari);
     final Color warnaHijriah;
     if (terpilih) {
       warnaHijriah = tema.diAksen.withValues(alpha: 0.72);
     } else if (luarBulan) {
       warnaHijriah = tema.teks.withValues(alpha: 0.16);
+    } else if (liburNasional) {
+      warnaHijriah = tema.liburNasional.withValues(alpha: 0.68);
+    } else if (peringatan) {
+      warnaHijriah = tema.peringatanNasional.withValues(alpha: 0.80);
+    } else if (hariMinggu) {
+      warnaHijriah = tema.liburNasional.withValues(alpha: 0.68);
     } else if (hariIni) {
       warnaHijriah = tema.teksRedup;
-    } else if (akhirPekan) {
+    } else if (hariSabtu) {
       warnaHijriah = tema.aksenTeks.withValues(alpha: 0.68);
     } else {
       warnaHijriah = tema.teksSamar;
@@ -2638,34 +2606,22 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
       dekorasi = BoxDecoration(
         color: tema.aksen,
         borderRadius: BorderRadius.circular(13),
-        boxShadow: [
-          BoxShadow(
-            color: tema.aksen.withValues(alpha: 0.32),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
       );
     }
 
-    // Garis bawah berwarna ormawa sebagai penanda ada kegiatan.
+    // Garis bawah berwarna ormawa sebagai penanda ada kegiatan (maks. 3).
     final warnaAgenda = <Color>[];
-    for (final item in agenda) {
-      final warna = _ormawaUntuk(item.ormawaId).warna;
-      if (!warnaAgenda.contains(warna)) warnaAgenda.add(warna);
-      if (warnaAgenda.length == 3) break;
+    if (!luarBulan) {
+      for (final item in _semuaAgenda) {
+        if (!item.mencakupHari(hari)) continue;
+        final warna = _ormawaUntuk(item.ormawaId).warna;
+        if (!warnaAgenda.contains(warna)) warnaAgenda.add(warna);
+        if (warnaAgenda.length == 3) break;
+      }
     }
-    final tampilkanGaris = !luarBulan && warnaAgenda.isNotEmpty;
+    final tampilkanGaris = warnaAgenda.isNotEmpty;
 
-    // Hari besar Indonesia diberi cincin agar mudah dikenali.
-    final hariBesar = luarBulan ? null : hariBesarPada(hari);
-    final warnaCincin = hariBesar == null
-        ? null
-        : (hariBesar.libur ? tema.liburNasional : tema.peringatanNasional);
-
-    Widget sel = AnimatedContainer(
-      duration: const Duration(milliseconds: 220),
-      curve: Curves.easeOutCubic,
+    final Widget sel = Container(
       width: 38,
       height: 40,
       decoration: dekorasi,
@@ -2681,9 +2637,7 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
                 style: TextStyle(
                   color: warnaTeks,
                   fontSize: 12,
-                  fontWeight: terpilih || hariIni
-                      ? FontWeight.w700
-                      : FontWeight.w500,
+                  fontWeight: bobotTeks,
                   height: 1,
                 ),
               ),
@@ -2725,27 +2679,6 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
       ),
     );
 
-    if (warnaCincin != null) {
-      sel = Container(
-        width: 44,
-        height: 44,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: warnaCincin.withValues(alpha: 0.9),
-            width: 1.6,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: warnaCincin.withValues(alpha: 0.18),
-              blurRadius: 5,
-            ),
-          ],
-        ),
-        child: Center(child: sel),
-      );
-    }
-
     return Center(child: sel);
   }
 
@@ -2763,9 +2696,6 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
       decoration: BoxDecoration(
         color: garis,
         borderRadius: BorderRadius.circular(3),
-        boxShadow: [
-          BoxShadow(color: garis.withValues(alpha: 0.55), blurRadius: 4),
-        ],
       ),
     );
   }
@@ -2935,150 +2865,36 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
     );
   }
 
-  /// Navigasi bawah melayang dengan tombol tambah di tengah, sesuai desain.
+  /// Navigasi bawah bergaya Dock macOS dengan tombol tambah di tengah.
   Widget _buildNavigasiBawah(PengaturanWarna tema) {
-    final bawah = MediaQuery.viewPaddingOf(context).bottom;
-    const tinggiBar = 68.0;
-    const ukuranTombol = 58.0;
-
-    Widget item({
-      required IconData ikon,
-      required IconData ikonAktif,
-      required String label,
-      required bool aktif,
-      required VoidCallback onTap,
-    }) {
-      final warna = aktif ? tema.aksenTeks : tema.teksSamar;
-      return TekanSkala(
-        onTap: onTap,
-        skala: 0.9,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(aktif ? ikonAktif : ikon, size: 21, color: warna),
-            const SizedBox(height: 3),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: warna,
-                fontSize: 9,
-                fontWeight: aktif ? FontWeight.w700 : FontWeight.w500,
-                letterSpacing: -0.1,
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    return SizedBox(
-      height: tinggiBar + bawah + 12,
-      child: Stack(
-        clipBehavior: Clip.none,
-        alignment: Alignment.bottomCenter,
-        children: [
-          Positioned(
-            left: 14,
-            right: 14,
-            bottom: bawah + 8,
-            child: Container(
-              height: tinggiBar,
-              decoration: BoxDecoration(
-                color: tema.kartu.withValues(alpha: tema.gelap ? 0.94 : 0.97),
-                borderRadius: BorderRadius.circular(26),
-                border: Border.all(color: tema.garisLembut),
-                boxShadow: [
-                  BoxShadow(
-                    color: tema.bayangan,
-                    blurRadius: 26,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: item(
-                      ikon: Icons.home_outlined,
-                      ikonAktif: Icons.home_rounded,
-                      label: 'Kalender',
-                      aktif: true,
-                      onTap: () => HapticFeedback.selectionClick(),
-                    ),
-                  ),
-                  Expanded(
-                    child: item(
-                      ikon: Icons.calendar_today_outlined,
-                      ikonAktif: Icons.calendar_today_rounded,
-                      label: 'Agenda',
-                      aktif: false,
-                      onTap: _bukaPanelAgenda,
-                    ),
-                  ),
-                  const SizedBox(width: 66),
-                  Expanded(
-                    child: item(
-                      ikon: Icons.notifications_none_rounded,
-                      ikonAktif: Icons.notifications_rounded,
-                      label: 'Notifikasi',
-                      aktif: false,
-                      onTap: _bukaPanelNotifikasi,
-                    ),
-                  ),
-                  Expanded(
-                    child: item(
-                      ikon: Icons.person_outline_rounded,
-                      ikonAktif: Icons.person_rounded,
-                      label: 'Profil',
-                      aktif: false,
-                      onTap: _bukaPanelProfil,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          Positioned(
-            bottom: bawah + 8 + tinggiBar - ukuranTombol / 2,
-            child: Tooltip(
-              message: 'Tambah agenda',
-              child: TekanSkala(
-                onTap: _bukaTambahAgenda,
-                skala: 0.9,
-                child: Container(
-                  width: ukuranTombol,
-                  height: ukuranTombol,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [tema.aksen, tema.aksenGelap],
-                    ),
-                    border: Border.all(color: tema.kartu, width: 3),
-                    boxShadow: [
-                      BoxShadow(
-                        color: tema.bayangan,
-                        blurRadius: 14,
-                        offset: const Offset(0, 6),
-                      ),
-                      BoxShadow(
-                        color: tema.aksen.withValues(alpha: 0.42),
-                        blurRadius: 20,
-                        offset: const Offset(0, 8),
-                      ),
-                    ],
-                  ),
-                  child: Icon(Icons.add_rounded, color: tema.diAksen, size: 30),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
+    return DockNavigasiBawah(
+      tema: tema,
+      indeksAktif: _tabDock,
+      onPilih: _pilihTabDock,
+      onTambah: _bukaTambahAgenda,
     );
+  }
+
+  /// Menyorot tab yang diketuk selama panelnya terbuka, lalu kembali ke
+  /// Kalender setelah panel ditutup.
+  Future<void> _pilihTabDock(int indeks) async {
+    if (indeks == 0) {
+      if (_tabDock != 0) setState(() => _tabDock = 0);
+      return;
+    }
+    if (_tabDock != indeks) setState(() => _tabDock = indeks);
+    switch (indeks) {
+      case 1:
+        await _bukaPanelAgenda();
+        break;
+      case 2:
+        await _bukaPanelNotifikasi();
+        break;
+      case 3:
+        await _bukaPanelProfil();
+        break;
+    }
+    if (mounted) setState(() => _tabDock = 0);
   }
 
   /// Tombol + selalu tampil; anggota diarahkan masuk mode admin dulu.
@@ -3421,7 +3237,8 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
                     tema,
                     ikon: Icons.edit_note_rounded,
                     label: 'Ubah agenda',
-                    warna: tema.aksenTeks,
+                    warna: const Color(0xFFF59E0B),
+                    fase: 0,
                     onTap: () {
                       Navigator.pop(ctx);
                       _bukaDialogFormAgenda(
@@ -3435,6 +3252,7 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
                     ikon: Icons.delete_outline_rounded,
                     label: 'Hapus agenda',
                     warna: tema.bahaya,
+                    fase: 1,
                     onTap: () async {
                       Navigator.pop(ctx);
                       if (await _tanyaHapus(item)) {
@@ -3496,23 +3314,19 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
     required IconData ikon,
     required String judul,
     required String subjudul,
+    Color? warnaTile,
   }) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(18, 2, 18, 10),
       child: Row(
         children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [tema.aksen, tema.aksenGelap],
-              ),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Icon(ikon, color: tema.diAksen, size: 20),
+          IkonHidup(
+            ikon: ikon,
+            warna: warnaTile ?? tema.aksen,
+            warnaGelap: warnaTile == null ? tema.aksenGelap : null,
+            ukuran: 42,
+            radius: 14,
+            ukuranIkon: 20,
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -3555,6 +3369,7 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
     String? tooltip,
     String? keterangan,
     Widget? trailing,
+    int fase = 0,
   }) {
     final isi = TekanSkala(
       onTap: onTap,
@@ -3569,14 +3384,13 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
         ),
         child: Row(
           children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: warna.withValues(alpha: 0.11),
-                borderRadius: BorderRadius.circular(11),
-              ),
-              child: Icon(ikon, size: 18, color: warna),
+            IkonHidup(
+              ikon: ikon,
+              warna: warna,
+              ukuran: 36,
+              radius: 11,
+              ukuranIkon: 18,
+              fase: fase,
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -3618,8 +3432,8 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
     return Tooltip(message: tooltip, child: isi);
   }
 
-  void _bukaPanelAgenda() {
-    showModalBottomSheet<void>(
+  Future<void> _bukaPanelAgenda() {
+    return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -3651,6 +3465,7 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
                     judul: 'Semua Agenda',
                     subjudul:
                         '${daftar.length} kegiatan • ${_daftarOrmawa.length} ormawa',
+                    warnaTile: const Color(0xFFF59E0B),
                   ),
                   _buildColoredFilterBar(
                     tema,
@@ -3735,7 +3550,7 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
     );
   }
 
-  void _bukaPanelNotifikasi() {
+  Future<void> _bukaPanelNotifikasi() {
     final sekarang = DateTime.now();
     final hariIni = DateTime(sekarang.year, sekarang.month, sekarang.day);
     final batas = hariIni.add(const Duration(days: 14));
@@ -3746,7 +3561,7 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
           !agenda.tanggalMulai.isAfter(batas);
     }).toList()..sort((a, b) => a.waktu.compareTo(b.waktu));
 
-    showModalBottomSheet<void>(
+    return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -3764,6 +3579,7 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
                 ikon: Icons.notifications_active_rounded,
                 judul: 'Notifikasi',
                 subjudul: 'Pengingat kegiatan dalam 14 hari ke depan',
+                warnaTile: const Color(0xFFFB7185),
               ),
               if (_galatSinkron != null)
                 Padding(
@@ -3960,8 +3776,8 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
     );
   }
 
-  void _bukaPanelProfil() {
-    showModalBottomSheet<void>(
+  Future<void> _bukaPanelProfil() {
+    return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -3990,39 +3806,13 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
                         padding: const EdgeInsets.fromLTRB(4, 2, 4, 14),
                         child: Row(
                           children: [
-                            Container(
-                              width: 52,
-                              height: 52,
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                  colors: [tema.aksen, tema.aksenGelap],
-                                ),
-                                borderRadius: BorderRadius.circular(18),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: tema.aksen.withValues(alpha: 0.3),
-                                    blurRadius: 14,
-                                    offset: const Offset(0, 6),
-                                  ),
-                                ],
-                              ),
-                              child: Center(
-                                child: Container(
-                                  width: 32,
-                                  height: 32,
-                                  decoration: BoxDecoration(
-                                    color: Colors.white,
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: Icon(
-                                    Icons.calendar_month_rounded,
-                                    size: 18,
-                                    color: tema.aksen,
-                                  ),
-                                ),
-                              ),
+                            IkonHidup(
+                              ikon: Icons.calendar_month_rounded,
+                              warna: tema.aksen,
+                              warnaGelap: tema.aksenGelap,
+                              ukuran: 52,
+                              radius: 18,
+                              ukuranIkon: 25,
                             ),
                             const SizedBox(width: 13),
                             Expanded(
@@ -4060,7 +3850,8 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
                         ikon: Icons.palette_outlined,
                         label: 'Kustomisasi tampilan',
                         tooltip: 'Kustomisasi tampilan',
-                        warna: tema.aksenTeks,
+                        warna: const Color(0xFFA855F7),
+                        fase: 0,
                         onTap: () {
                           Navigator.pop(ctx);
                           _bukaPanelKustomisasi();
@@ -4077,7 +3868,8 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
                         tooltip: _modeAdmin
                             ? 'Pengaturan admin'
                             : 'Masuk mode admin',
-                        warna: tema.aksenTeks,
+                        warna: const Color(0xFFF59E0B),
+                        fase: 1,
                         onTap: () {
                           Navigator.pop(ctx);
                           _bukaMenuAdmin();
@@ -4087,7 +3879,8 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
                         tema,
                         ikon: Icons.nightlight_round,
                         label: 'Kalender Hijriah',
-                        warna: tema.aksenTeks,
+                        warna: const Color(0xFF14B8A6),
+                        fase: 2,
                         onTap: () {
                           Navigator.pop(ctx);
                           _bukaKalenderHijriah();
@@ -4097,7 +3890,8 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
                         tema,
                         ikon: Icons.calendar_month_rounded,
                         label: 'Kalender tahunan',
-                        warna: tema.aksenTeks,
+                        warna: const Color(0xFF60A5FA),
+                        fase: 3,
                         onTap: () {
                           Navigator.pop(ctx);
                           _bukaKalenderTahunan();
@@ -4110,7 +3904,8 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
                         keterangan: _sedangMenyinkron
                             ? 'Sedang menyinkronkan…'
                             : null,
-                        warna: tema.aksenTeks,
+                        warna: const Color(0xFF38BDF8),
+                        fase: 4,
                         onTap: _sedangMenyinkron
                             ? () {}
                             : () {
@@ -4122,7 +3917,8 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
                         tema,
                         ikon: Icons.dark_mode_outlined,
                         label: 'Mode gelap',
-                        warna: tema.teksLembut,
+                        warna: const Color(0xFF818CF8),
+                        fase: 5,
                         onTap: () => ubahTema(tema.salin(gelap: !tema.gelap)),
                         trailing: Transform.scale(
                           scale: 0.78,
@@ -4140,7 +3936,8 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
                         label: 'Tentang aplikasi',
                         tooltip: 'Tentang aplikasi',
                         keterangan: '$pembuatAplikasi • v$versiAplikasi',
-                        warna: tema.aksenTeks,
+                        warna: const Color(0xFF34D399),
+                        fase: 6,
                         onTap: () {
                           Navigator.pop(ctx);
                           tampilkanTentangAplikasi(context, _tema);

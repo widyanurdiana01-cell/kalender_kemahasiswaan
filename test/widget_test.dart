@@ -27,6 +27,10 @@ Future<void> bukaAplikasi(WidgetTester tester) async {
   await tester.pump();
   await tester.pump(const Duration(seconds: 3));
   await tester.pumpAndSettle();
+  // Biarkan pemeriksaan pembaruan otomatis (jeda 2 detik) selesai agar tidak
+  // ada timer yang masih tertunda saat tes berakhir.
+  await tester.pump(const Duration(seconds: 3));
+  await tester.pumpAndSettle();
 }
 
 Future<void> masukModeAdmin(WidgetTester tester) async {
@@ -420,11 +424,15 @@ void main() {
     await tester.pumpWidget(const KalenderKemahasiswaanApp());
     await tester.pump(const Duration(milliseconds: 120));
 
-    expect(find.text('OrmaKta'), findsOneWidget);
     expect(find.text('Kalender Ormawa'), findsOneWidget);
-    expect(find.byType(Image), findsNWidgets(14));
+    expect(find.text('14 ORMAWA • UKM • UKK'), findsOneWidget);
+    // 14 logo ormawa + logo OrmaKta di layar pembuka.
+    expect(find.byType(Image), findsNWidgets(15));
     expect(find.text('Kegiatan Terdekat'), findsNothing);
 
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    // Biarkan pemeriksaan pembaruan otomatis (jeda 2 detik) selesai.
     await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
 
