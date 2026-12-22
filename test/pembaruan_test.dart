@@ -21,7 +21,8 @@ void main() {
       return http.Response(
         jsonEncode({
           'tag_name': 'v2.0.0',
-          'html_url': 'https://github.com/senat-stielm/kalenderSEMA/releases/tag/v2.0.0',
+          'html_url':
+              'https://github.com/widyanurdiana01-cell/kalender_kemahasiswaan/releases/tag/v2.0.0',
           'body': 'Catatan rilis baru',
           'draft': false,
           'prerelease': false,
