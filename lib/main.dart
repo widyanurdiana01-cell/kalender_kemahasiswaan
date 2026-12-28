@@ -11,7 +11,9 @@ import 'splash_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await initializeDateFormatting('id_ID');
+  // Jangan menunggu data tanggal di sini: memuat data locale sebelum runApp
+  // memperpanjang layar peluncuran native (logo kalender). Pemuatan dipindah
+  // ke dalam aplikasi dan ditunggu selama splash tampil.
   Intl.defaultLocale = 'id_ID';
 
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -41,12 +43,22 @@ class _KalenderKemahasiswaanAppState extends State<KalenderKemahasiswaanApp> {
   final PenyimpananPengaturan _penyimpanan = PenyimpananPengaturan();
   PengaturanWarna _tema = PengaturanWarna.bawaan;
   bool _splashSelesai = false;
+  late final Future<void> _formatTanggalSiap;
 
   @override
   void initState() {
     super.initState();
+    _formatTanggalSiap = initializeDateFormatting('id_ID');
     _aturBilahSistem();
     _muatTema();
+  }
+
+  Future<void> _selesaiSplash() async {
+    if (_splashSelesai) return;
+    await _formatTanggalSiap;
+    if (!mounted) return;
+    setState(() => _splashSelesai = true);
+    _aturBilahSistem();
   }
 
   /// Menyesuaikan ikon status bar dan navigasi dengan mode terang/gelap.
@@ -104,10 +116,7 @@ class _KalenderKemahasiswaanAppState extends State<KalenderKemahasiswaanApp> {
             : LayarSplash(
                 key: const ValueKey('splash'),
                 tema: _tema,
-                onSelesai: () {
-                  setState(() => _splashSelesai = true);
-                  _aturBilahSistem();
-                },
+                onSelesai: _selesaiSplash,
               ),
       ),
     );

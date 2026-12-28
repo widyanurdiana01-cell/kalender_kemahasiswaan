@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
-import 'package:table_calendar/table_calendar.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'auth_admin.dart';
 import 'dialog_admin.dart';
@@ -10,6 +10,7 @@ import 'dock_navigasi.dart';
 import 'gaya_iphone.dart';
 import 'hari_besar.dart';
 import 'ikon_hidup.dart';
+import 'kalender_bulanan.dart';
 import 'kalender_hijriah.dart';
 import 'kalender_tahunan.dart';
 import 'dialog_pembaruan.dart';
@@ -38,6 +39,17 @@ class KalenderHomePage extends StatefulWidget {
 }
 
 class _KalenderHomePageState extends State<KalenderHomePage> {
+  // Singkatan nama hari bahasa Indonesia, dimulai dari Minggu.
+  static const List<String> _namaHari = [
+    'Min',
+    'Sen',
+    'Sel',
+    'Rab',
+    'Kam',
+    'Jum',
+    'Sab',
+  ];
+
   DateTime _focusedDay = DateTime.now();
   DateTime? _selectedDay;
   String? _filterOrmawaId;
@@ -60,7 +72,51 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
   final Map<int, int?> _cacheHijriah = {};
   final Map<int, HariBesar?> _cacheHariBesar = {};
 
+  // Bulan yang sedang tampil di kalender. Memakai notifier agar judul bulan
+  // (dan banner hari besar) bisa diperbarui tanpa membangun ulang beranda.
+  late final ValueNotifier<DateTime> _fokusBulan = ValueNotifier(_focusedDay);
+
+  // Cache warna penanda agenda per tanggal (maks. 3 warna ormawa).
+  final Map<int, List<Color>> _cacheWarnaAgenda = {};
+  List<AgendaAcara>? _agendaCacheWarna;
+  List<Ormawa>? _ormawaCacheWarna;
+  int _versiDataKalender = 0;
+  int _versiCacheWarna = -1;
+
   int _kunciHari(DateTime hari) => hari.year * 10000 + hari.month * 100 + hari.day;
+
+  bool _samaTanggal(DateTime? a, DateTime? b) =>
+      a != null &&
+      b != null &&
+      a.year == b.year &&
+      a.month == b.month &&
+      a.day == b.day;
+
+  // Dipanggil setiap kali daftar agenda/ormawa berubah di dalam setState.
+  void _tandaiDataKalenderBerubah() => _versiDataKalender++;
+
+  List<Color> _warnaAgendaTersimpan(DateTime hari) {
+    if (_versiCacheWarna != _versiDataKalender ||
+        !identical(_agendaCacheWarna, _semuaAgenda) ||
+        !identical(_ormawaCacheWarna, _daftarOrmawa)) {
+      _cacheWarnaAgenda.clear();
+      _versiCacheWarna = _versiDataKalender;
+      _agendaCacheWarna = _semuaAgenda;
+      _ormawaCacheWarna = _daftarOrmawa;
+    }
+    final kunci = _kunciHari(hari);
+    final tersimpan = _cacheWarnaAgenda[kunci];
+    if (tersimpan != null) return tersimpan;
+
+    final warnaAgenda = <Color>[];
+    for (final item in _semuaAgenda) {
+      if (!item.mencakupHari(hari)) continue;
+      final warna = _ormawaUntuk(item.ormawaId).warna;
+      if (!warnaAgenda.contains(warna)) warnaAgenda.add(warna);
+      if (warnaAgenda.length == 3) break;
+    }
+    return _cacheWarnaAgenda[kunci] = warnaAgenda;
+  }
 
   int? _nomorHijriahTersimpan(DateTime hari) {
     final kunci = _kunciHari(hari);
@@ -90,6 +146,12 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
     });
   }
 
+  @override
+  void dispose() {
+    _fokusBulan.dispose();
+    super.dispose();
+  }
+
   Future<void> _periksaPembaruan() async {
     final info = await periksaPembaruanTersedia();
     if (!mounted || info == null) return;
@@ -113,6 +175,7 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
 
     setState(() {
       _semuaAgenda = hasil.daftar;
+      _tandaiDataKalenderBerubah();
       _memuatAgenda = false;
       _sedangMenyinkron = false;
       _galatSinkron = hasil.galat;
@@ -249,6 +312,7 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
 
     setState(() {
       _daftarOrmawa = hasil.daftar;
+      _tandaiDataKalenderBerubah();
       if (hasil.galat != null) _galatSinkron = hasil.galat;
     });
   }
@@ -269,7 +333,10 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
       daftarBaru.add(ormawa);
     }
 
-    setState(() => _daftarOrmawa = daftarBaru);
+    setState(() {
+      _daftarOrmawa = daftarBaru;
+      _tandaiDataKalenderBerubah();
+    });
 
     final hasil = await _layananOrmawa.simpanOrmawa(ormawa, daftarBaru);
     if (!mounted) return;
@@ -288,6 +355,7 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
       _semuaAgenda = _semuaAgenda
           .where((agenda) => agenda.ormawaId != ormawa.id)
           .toList();
+      _tandaiDataKalenderBerubah();
       if (_filterOrmawaId == ormawa.id) _filterOrmawaId = null;
     });
 
@@ -355,6 +423,7 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
     setState(() {
       _selectedDay = sekarang;
       _focusedDay = sekarang;
+      _fokusBulan.value = sekarang;
     });
   }
 
@@ -372,6 +441,7 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
     setState(() {
       _selectedDay = hasil;
       _focusedDay = hasil;
+      _fokusBulan.value = hasil;
     });
   }
 
@@ -400,6 +470,7 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
     setState(() {
       _selectedDay = hasil;
       _focusedDay = hasil;
+      _fokusBulan.value = hasil;
     });
   }
 
@@ -1991,8 +2062,10 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
                           agendaTersimpan = agendaUntukDiedit;
                         }
                         _semuaAgenda.sort((a, b) => a.waktu.compareTo(b.waktu));
+                        _tandaiDataKalenderBerubah();
                         _selectedDay = tanggalSaja;
                         _focusedDay = tanggalSaja;
+                        _fokusBulan.value = tanggalSaja;
                       });
                       Navigator.pop(context);
                       _simpanAgendaKeServer(agendaTersimpan);
@@ -2078,7 +2151,10 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
   }
 
   void _hapusAgenda(AgendaAcara item) {
-    setState(() => _semuaAgenda.removeWhere((x) => x.id == item.id));
+    setState(() {
+      _semuaAgenda.removeWhere((x) => x.id == item.id);
+      _tandaiDataKalenderBerubah();
+    });
     _hapusAgendaDiServer(item.id);
   }
 
@@ -2277,27 +2353,30 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 260),
-                          switchInCurve: Curves.easeOutCubic,
-                          switchOutCurve: Curves.easeInCubic,
-                          transitionBuilder: (child, animasi) =>
-                              FadeTransition(opacity: animasi, child: child),
-                          child: Text(
-                            DateFormat(
-                              'MMMM yyyy',
-                              'id_ID',
-                            ).format(_focusedDay),
-                            key: ValueKey(
-                              '${_focusedDay.year}-${_focusedDay.month}',
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: tema.teks,
-                              fontSize: 19,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.6,
+                        ValueListenableBuilder<DateTime>(
+                          valueListenable: _fokusBulan,
+                          builder: (context, bulanFokus, _) => AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 260),
+                            switchInCurve: Curves.easeOutCubic,
+                            switchOutCurve: Curves.easeInCubic,
+                            transitionBuilder: (child, animasi) =>
+                                FadeTransition(opacity: animasi, child: child),
+                            child: Text(
+                              DateFormat(
+                                'MMMM yyyy',
+                                'id_ID',
+                              ).format(bulanFokus),
+                              key: ValueKey(
+                                '${bulanFokus.year}-${bulanFokus.month}',
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: tema.teks,
+                                fontSize: 19,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.6,
+                              ),
                             ),
                           ),
                         ),
@@ -2348,63 +2427,60 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
                 ],
               ),
             ),
-            _bannerHariBesar(tema),
+            ValueListenableBuilder<DateTime>(
+              valueListenable: _fokusBulan,
+              builder: (context, bulanFokus, _) =>
+                  _bannerHariBesar(tema, bulanFokus),
+            ),
             const SizedBox(height: 8),
             RepaintBoundary(
-              child: TableCalendar<AgendaAcara>(
-              firstDay: DateTime.utc(2025, 1, 1),
-              lastDay: DateTime.utc(2030, 12, 31),
-              focusedDay: _focusedDay,
-              headerVisible: false,
-              rowHeight: 46,
-              daysOfWeekHeight: 26,
-              pageAnimationDuration: const Duration(milliseconds: 200),
-              pageAnimationCurve: Curves.easeOutCubic,
-              formatAnimationDuration: const Duration(milliseconds: 180),
-              selectedDayPredicate: (day) => isSameDay(_selectedDay, day),
-              eventLoader: _getAgendasForDay,
-              locale: 'id_ID',
-              // Minggu menjadi kolom pertama (paling kiri).
-              startingDayOfWeek: StartingDayOfWeek.sunday,
-              availableGestures: AvailableGestures.horizontalSwipe,
-              calendarStyle: const CalendarStyle(markersMaxCount: 0),
-              calendarBuilders: CalendarBuilders<AgendaAcara>(
-                // Nama hari: Minggu merah, Sabtu aksen, lainnya abu-abu.
-                dowBuilder: (context, day) {
-                  final minggu = day.weekday == DateTime.sunday;
-                  final sabtu = day.weekday == DateTime.saturday;
-                  return Center(
-                    child: ExcludeSemantics(
-                      child: Text(
-                        DateFormat.E('id_ID').format(day),
-                        style: TextStyle(
-                          color: minggu
-                              ? tema.liburNasional
-                              : sabtu
-                              ? tema.aksenTeks.withValues(alpha: 0.9)
-                              : tema.teksSamar,
-                          fontSize: 10.5,
-                          fontWeight: minggu
-                              ? FontWeight.w700
-                              : FontWeight.w500,
-                          letterSpacing: 0.2,
-                        ),
+              child: KalenderBulanan(
+                bulanAwal: DateTime(2025, 1, 1),
+              bulanAkhir: DateTime(2030, 12, 1),
+              fokus: _focusedDay,
+              terpilih: _selectedDay,
+              tinggiBaris: 46,
+              tinggiNamaHari: 26,
+              durasiAnimasi: const Duration(milliseconds: 220),
+              kurva: Curves.easeOutCubic,
+              // Nama hari: Minggu merah, Sabtu aksen, lainnya abu-abu.
+              pembangunNamaHari: (context, kolom) {
+                final minggu = kolom == 0;
+                final sabtu = kolom == 6;
+                return Center(
+                  child: ExcludeSemantics(
+                    child: Text(
+                      _namaHari[kolom],
+                      style: TextStyle(
+                        color: minggu
+                            ? tema.liburNasional
+                            : sabtu
+                            ? tema.aksenTeks.withValues(alpha: 0.9)
+                            : tema.teksSamar,
+                        fontSize: 10.5,
+                        fontWeight: minggu ? FontWeight.w700 : FontWeight.w500,
+                        letterSpacing: 0.2,
                       ),
                     ),
-                  );
-                },
-                defaultBuilder: (context, day, focusedDay) =>
-                    _selKalender(day, tema, terpilih: false, luarBulan: false),
-                todayBuilder: (context, day, focusedDay) =>
-                    _selKalender(day, tema, terpilih: false, luarBulan: false),
-                selectedBuilder: (context, day, focusedDay) =>
-                    _selKalender(day, tema, terpilih: true, luarBulan: false),
-                outsideBuilder: (context, day, focusedDay) =>
-                    _selKalender(day, tema, terpilih: false, luarBulan: true),
-                markerBuilder: (context, day, events) => null,
-              ),
-              onDaySelected: (selectedDay, focusedDay) {
-                if (!isSameDay(_selectedDay, selectedDay)) {
+                  ),
+                );
+              },
+              pembangunSel:
+                  (
+                    context,
+                    hari, {
+                    required terpilih,
+                    required luarBulan,
+                    required hariIni,
+                  }) => _selKalender(
+                    hari,
+                    tema,
+                    terpilih: terpilih,
+                    luarBulan: luarBulan,
+                    hariIni: hariIni,
+                  ),
+              onHariDipilih: (selectedDay) {
+                if (!_samaTanggal(_selectedDay, selectedDay)) {
                   HapticFeedback.selectionClick();
                   setState(() {
                     _selectedDay = selectedDay;
@@ -2414,9 +2490,13 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
                   });
                 }
               },
-              onPageChanged: (focusedDay) {
-                if (!isSameDay(_focusedDay, focusedDay)) {
-                  setState(() => _focusedDay = focusedDay);
+              onBulanBerubah: (focusedDay) {
+                if (!_samaTanggal(_focusedDay, focusedDay)) {
+                  // Tidak memakai setState: cukup judul bulan yang diperbarui
+                  // agar geseran bulan tetap mulus tanpa membangun ulang
+                  // seluruh beranda.
+                  _focusedDay = focusedDay;
+                  _fokusBulan.value = focusedDay;
                 }
               },
               ),
@@ -2428,13 +2508,13 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
   }
 
   /// Keterangan hari besar untuk tanggal yang sedang dipilih.
-  Widget _bannerHariBesar(PengaturanWarna tema) {
+  Widget _bannerHariBesar(PengaturanWarna tema, DateTime bulanFokus) {
     final tanggal = _selectedDay ?? _focusedDay;
-    if (tanggal.year != _focusedDay.year ||
-        tanggal.month != _focusedDay.month) {
+    if (tanggal.year != bulanFokus.year ||
+        tanggal.month != bulanFokus.month) {
       return const SizedBox.shrink();
     }
-    final hariBesar = hariBesarPada(tanggal);
+    final hariBesar = _hariBesarTersimpan(tanggal);
     if (hariBesar == null) return const SizedBox.shrink();
 
     final warna = hariBesar.libur
@@ -2533,8 +2613,8 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
     PengaturanWarna tema, {
     required bool terpilih,
     required bool luarBulan,
+    required bool hariIni,
   }) {
-    final hariIni = isSameDay(hari, DateTime.now());
     final hariMinggu = hari.weekday == DateTime.sunday;
     final hariSabtu = hari.weekday == DateTime.saturday;
 
@@ -2610,15 +2690,10 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
     }
 
     // Garis bawah berwarna ormawa sebagai penanda ada kegiatan (maks. 3).
-    final warnaAgenda = <Color>[];
-    if (!luarBulan) {
-      for (final item in _semuaAgenda) {
-        if (!item.mencakupHari(hari)) continue;
-        final warna = _ormawaUntuk(item.ormawaId).warna;
-        if (!warnaAgenda.contains(warna)) warnaAgenda.add(warna);
-        if (warnaAgenda.length == 3) break;
-      }
-    }
+    // Warna dihitung sekali per tanggal lalu disimpan di cache.
+    final warnaAgenda = luarBulan
+        ? const <Color>[]
+        : _warnaAgendaTersimpan(hari);
     final tampilkanGaris = warnaAgenda.isNotEmpty;
 
     final Widget sel = Container(
@@ -3796,7 +3871,8 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
               padding: EdgeInsets.only(bottom: bawah),
               child: _kotakLembar(
                 tema,
-                child: Padding(
+                child: SingleChildScrollView(
+                  child: Padding(
                   padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -3807,9 +3883,9 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
                         child: Row(
                           children: [
                             IkonHidup(
-                              ikon: Icons.calendar_month_rounded,
-                              warna: tema.aksen,
-                              warnaGelap: tema.aksenGelap,
+                              ikon: Icons.person_rounded,
+                              warna: const Color(0xFF60A5FA),
+                              warnaGelap: const Color(0xFF2563EB),
                               ukuran: 52,
                               radius: 18,
                               ukuranIkon: 25,
@@ -3843,6 +3919,35 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
                               ),
                             ),
                           ],
+                        ),
+                      ),
+                      _barisLembar(
+                        tema,
+                        ikon: Icons.mail_outline_rounded,
+                        label: 'Email',
+                        tooltip: 'Email Senat Mahasiswa',
+                        keterangan: 'sema@stielm.ac.id',
+                        warna: const Color(0xFF3B82F6),
+                        fase: 7,
+                        onTap: () => _bukaKontakProfil(
+                          Uri(
+                            scheme: 'mailto',
+                            path: 'sema@stielm.ac.id',
+                          ),
+                          'sema@stielm.ac.id',
+                        ),
+                      ),
+                      _barisLembar(
+                        tema,
+                        ikon: Icons.camera_alt_outlined,
+                        label: 'Instagram',
+                        tooltip: 'Instagram Senat Mahasiswa',
+                        keterangan: '@sema_stielm',
+                        warna: const Color(0xFFE1306C),
+                        fase: 8,
+                        onTap: () => _bukaKontakProfil(
+                          Uri.parse('https://www.instagram.com/sema_stielm/'),
+                          '@sema_stielm',
                         ),
                       ),
                       _barisLembar(
@@ -3946,12 +4051,28 @@ class _KalenderHomePageState extends State<KalenderHomePage> {
                     ],
                   ),
                 ),
+                ),
               ),
             );
           },
         );
       },
     );
+  }
+
+  /// Membuka tautan kontak profil (email/Instagram) di aplikasi luar.
+  /// Bila gagal, teks kontak disalin ke papan klip sebagai cadangan.
+  Future<void> _bukaKontakProfil(Uri tautan, String teks) async {
+    var berhasil = false;
+    try {
+      berhasil = await launchUrl(tautan, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      berhasil = false;
+    }
+    if (berhasil) return;
+    await Clipboard.setData(ClipboardData(text: teks));
+    if (!mounted) return;
+    _tampilkanPesan('$teks disalin ke papan klip');
   }
 
   // Pop-up detail lengkap kegiatan. Dibuka saat kartu agenda diketuk.

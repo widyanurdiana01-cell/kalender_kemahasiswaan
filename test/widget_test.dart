@@ -4,8 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:table_calendar/table_calendar.dart';
-
+import 'package:kalender_kemahasiswaan/kalender_bulanan.dart';
 import 'package:kalender_kemahasiswaan/kalender_hijriah.dart';
 import 'package:kalender_kemahasiswaan/kalender_tahunan.dart';
 import 'package:kalender_kemahasiswaan/main.dart';
@@ -168,10 +167,10 @@ void main() {
 
     final besok = DateTime.now().add(const Duration(days: 1));
     final tanggalBaru = DateTime(besok.year, besok.month, besok.day);
-    final dynamic kalender = tester
-        .widgetList(find.byWidgetPredicate((w) => w is TableCalendar))
+    final kalender = tester
+        .widgetList<KalenderBulanan>(find.byType(KalenderBulanan))
         .first;
-    kalender.onDaySelected(tanggalBaru, tanggalBaru);
+    kalender.onHariDipilih(tanggalBaru);
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
@@ -416,7 +415,7 @@ void main() {
     expect(find.text('Besok ada agenda!'), findsNothing);
   });
 
-  testWidgets('splash menampilkan semua logo ormawa selama 3 detik', (
+  testWidgets('splash menampilkan semua logo ormawa selama 2 detik', (
     WidgetTester tester,
   ) async {
     SharedPreferences.setMockInitialValues({'agenda_cache_v1': '[]'});

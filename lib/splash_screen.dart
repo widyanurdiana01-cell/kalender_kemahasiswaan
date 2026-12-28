@@ -31,7 +31,7 @@ const Color _emas = Color(0xFFD9BC72);
 const Color _teksLembut = Color(0xFFA9C3B2);
 const Color _teksSamar = Color(0xFF7E9987);
 
-/// Layar pembuka selama tiga detik. Logo ormawa meluncur seperti bintang
+/// Layar pembuka selama dua detik. Logo ormawa meluncur seperti bintang
 /// berekor lalu berbaris rapi sebelum masuk ke beranda.
 class LayarSplash extends StatefulWidget {
   const LayarSplash({super.key, required this.tema, required this.onSelesai});
@@ -45,7 +45,7 @@ class LayarSplash extends StatefulWidget {
 
 class _LayarSplashState extends State<LayarSplash>
     with TickerProviderStateMixin {
-  static const Duration _durasi = Duration(seconds: 3);
+  static const Duration _durasi = Duration(seconds: 2);
 
   late final AnimationController _terbang = AnimationController(
     vsync: this,
@@ -53,7 +53,7 @@ class _LayarSplashState extends State<LayarSplash>
   );
   late final AnimationController _bintang = AnimationController(
     vsync: this,
-    duration: const Duration(seconds: 3),
+    duration: _durasi,
   );
   Timer? _timer;
 
