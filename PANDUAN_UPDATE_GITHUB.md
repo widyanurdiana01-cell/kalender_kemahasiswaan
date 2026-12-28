@@ -12,9 +12,9 @@ akan muncul lagi saat versi berikutnya dirilis.
 ## Langkah merilis versi baru
 
 1. Naikkan versi di **dua tempat**:
-   - `pubspec.yaml` → `version: 1.2.0+3` (nama versi + nomor build).
-   - `lib/tentang_aplikasi.dart` → `versiAplikasi = '1.2.0'` dan
-     `nomorBuildAplikasi = '3'`.
+   - `pubspec.yaml` → `version: 1.3.0+4` (nama versi + nomor build).
+   - `lib/tentang_aplikasi.dart` → `versiAplikasi = '1.3.0'` dan
+     `nomorBuildAplikasi = '4'`.
 2. Build APK split (ringan, per arsitektur):
    ```powershell
    flutter build apk --release --split-per-abi
@@ -24,8 +24,8 @@ akan muncul lagi saat versi berikutnya dirilis.
    - `app-armeabi-v7a-release.apk`
    - `app-x86_64-release.apk`
 3. Buka repo GitHub → **Releases** → **Draft a new release**.
-   - Tag: `v1.2.0` (harus sama dengan versi di aplikasi).
-   - Judul: misalnya `OrmaKta v1.2.0`.
+   - Tag: `v1.3.0` (harus sama dengan versi di aplikasi).
+   - Judul: misalnya `OrmaKta v1.3.0`.
    - Deskripsi: tulis daftar perubahan — teks ini yang tampil di dialog
      pembaruan.
    - Unggah berkas APK di bagian *Attach binaries*.
